@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>后训练基础设施 · Post-Training Systems — Hantao Zhou</title>
-<meta name="description" content="周涵韬的多模态与具身后训练实践。Trace visual supervision in RoboGolf, inspect human corrections in robot learning, compare simulated fleets and explore the Post-Training 101 guide.">
+<meta name="description" content="周涵韬的多模态与具身后训练实践。逐行读 RLPD 残差学习与人工接管代码。Trace a PyTorch update, inspect visual supervision and compare simulated robot fleets.">
 <meta name="theme-color" content="#06080d">
 <meta property="og:title" content="Post-Training Systems · 后训练基础设施">
 <meta property="og:description" content="From visual supervision to robot policy updates. Multimodal training, real-world feedback, fleet scaling and an interactive LLM post-training guide.">
@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="assets/katex/katex.min.css">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/systems.css">
+<link rel="stylesheet" href="assets/rlpd.css">
 <script>
   (function () {
     var l = new URLSearchParams(location.search).get("lang");
@@ -70,6 +71,7 @@
       <div class="cta">
         <a class="btn primary" href="#multimodal"><span lang="en">Visual supervision</span><span lang="zh-CN">多模态后训练</span> ↓</a>
         <a class="btn" href="#robotics"><span lang="en">Robot learning</span><span lang="zh-CN">具身后训练</span> ↓</a>
+        <a class="btn" href="#rlpd"><span lang="en">RLPD code</span><span lang="zh-CN">RLPD 源码</span> ↓</a>
       </div>
     </div>
     <a class="hero-diagram" href="#fleet">
@@ -255,6 +257,7 @@
     <div class="related">
       <a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/training-101.html#multimodal"><span lang="en">Upstream · Multimodal pre-training and mid-training</span><span lang="zh-CN">向前追溯 · 多模态预训练与中训练</span> ↗</a>
       <a href="#robotics"><span lang="en">From answers to actions</span><span lang="zh-CN">从回答到动作</span> ↓</a>
+      <a href="#rlpd"><span lang="en">Trace a PyTorch update</span><span lang="zh-CN">逐行看 RLPD 更新</span> ↓</a>
     </div>
   </div>
 </section>
@@ -295,8 +298,79 @@
     </details>
     <div class="related">
       <a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/training-101.html#embodied"><span lang="en">Upstream · Embodied pre-training and mid-training</span><span lang="zh-CN">向前追溯 · 具身预训练与中训练</span> ↗</a>
+      <a href="#rlpd"><span lang="en">RLPD source walkthrough</span><span lang="zh-CN">RLPD 框架与核心代码</span> ↓</a>
       <a href="#fleet"><span lang="en">Measured simulation results</span><span lang="zh-CN">查看仿真实测</span> ↓</a>
     </div>
+    <article id="rlpd" aria-labelledby="rlpd-heading">
+      <div class="rl-heading">
+        <div>
+          <p class="eyebrow"><span class="num">RLPD</span> PYTORCH · CPU</p>
+          <h3 id="rlpd-heading"><span lang="zh-CN">接管之后，<em>Q 值怎么算？</em></span><span lang="en">After a takeover, <em>what does Q learn?</em></span></h3>
+        </div>
+        <div class="rl-actions">
+          <a href="https://github.com/yunhe12x/post-training-101/tree/main/labs/rlpd"><span lang="zh-CN">完整源码</span><span lang="en">View source</span> ↗</a>
+          <a class="rl-download" href="assets/rlpd-lab.zip" download><span lang="zh-CN">下载示例</span><span lang="en">Download lab</span> ↓</a>
+        </div>
+      </div>
+      <p class="rl-intro"><span lang="zh-CN">合成插孔任务中，第 5 步接管，第 6 步确认成功。选一个环节，查看残差策略如何利用这段经历。</span><span lang="en">In this synthetic insertion task, control changes hands at step 5. Success arrives at step 6. Pick a stage to see how the residual policy learns from this episode.</span></p>
+      <div class="rl-path" role="group" aria-label="RLPD source / 源码模块">
+        <button type="button" data-part="action"><span lang="zh-CN">残差动作</span><span lang="en">Residual</span></button>
+        <button type="button" data-part="replay"><span lang="zh-CN">双池回放</span><span lang="en">Replay</span></button>
+        <button type="button" data-part="target"><span lang="zh-CN">TD 目标</span><span lang="en">TD target</span></button>
+        <button type="button" data-part="critic">Critic</button>
+        <button type="button" data-part="actor">Actor + α</button>
+        <button type="button" data-part="schedule"><span lang="zh-CN">更新节奏</span><span lang="en">Updates</span></button>
+      </div>
+      <div class="rl-workbench">
+        <div class="rl-editor">
+          <div class="rl-filebar">
+            <a id="rl-file"></a>
+            <div id="rl-symbols" role="group" aria-label="Python functions / 切换函数"><button type="button"></button><button type="button"></button></div>
+            <button type="button" id="rl-copy"><span lang="zh-CN">复制代码</span><span lang="en">Copy code</span></button>
+          </div>
+          <pre tabindex="0" aria-label="Python"><code id="rl-code"></code></pre>
+          <button type="button" id="rl-expand" aria-controls="rl-code" aria-expanded="false" hidden></button>
+        </div>
+        <div class="rl-notes">
+          <p class="rl-kicker"><span lang="zh-CN">接管版 · 8 回合 · 种子 7</span><span lang="en">HIL · 8 episodes · seed 7</span></p>
+          <div id="rl-steps" role="group" aria-label="Transition / 转移">
+            <button type="button"><span lang="zh-CN">4 策略</span><span lang="en">4 Policy</span></button>
+            <button type="button"><span lang="zh-CN">5 接管</span><span lang="en">5 Human</span></button>
+            <button type="button"><span lang="zh-CN">6 成功</span><span lang="en">6 Success</span></button>
+          </div>
+          <div aria-live="polite" aria-atomic="true">
+            <h4 id="rl-reading"></h4>
+            <p id="rl-calculation"></p>
+            <p id="rl-meaning"></p>
+          </div>
+          <a class="rl-evidence" href="https://github.com/yunhe12x/post-training-101/blob/main/labs/rlpd/IMPLEMENTATION.md"><span lang="zh-CN">复算动作与目标值</span><span lang="en">Work through the math</span> ↗</a>
+        </div>
+      </div>
+      <div class="rl-comparison">
+        <div>
+          <h4><span lang="zh-CN">策略能纠正两侧偏差吗？</span><span lang="en">Can the policy correct both offsets?</span></h4>
+          <div id="rl-runs" role="group" aria-label="Recorded run / 运行记录">
+            <button type="button" data-run="hil"><span lang="zh-CN">接管版 8 回合</span><span lang="en">HIL · 8 episodes</span></button>
+            <button type="button" data-run="hil64"><span lang="zh-CN">接管版 64 回合</span><span lang="en">HIL · 64 episodes</span></button>
+            <button type="button" data-run="rlpd"><span lang="zh-CN">基础版 8 回合</span><span lang="en">RLPD · 8 episodes</span></button>
+            <button type="button" data-run="utd20"><span lang="zh-CN">UTD 20 · 2 回合</span><span lang="en">UTD 20 · 2 episodes</span></button>
+          </div>
+          <p id="rl-budget"></p>
+          <p id="rl-recipe"></p>
+          <p id="rl-finding" aria-live="polite"></p>
+        </div>
+        <figure class="rl-grid">
+          <div id="rl-results"></div>
+          <figcaption><span lang="zh-CN">每格对应一次独立重置，亮格为成功。三种策略使用相同的初始条件，评测关闭接管与探索。</span><span lang="en">Each column is one matched reset. Lit cells are successes. Evaluation uses deterministic actions without help.</span></figcaption>
+        </figure>
+      </div>
+      <div class="rl-foot">
+        <span lang="zh-CN">仅合成数据 · 单个训练种子 · 不代表真机表现</span><span lang="en">Synthetic task · one training seed · no hardware claims</span>
+        <a id="rl-report"><span lang="zh-CN">本次记录</span><span lang="en">Run log</span> ↗</a>
+        <a href="https://github.com/yunhe12x/post-training-101/tree/main/labs/rlpd/tests"><span lang="zh-CN">回归测试</span><span lang="en">Tests</span> ↗</a>
+        <a href="https://arxiv.org/abs/2302.02948"><span lang="zh-CN">RLPD 论文</span><span lang="en">RLPD paper</span> ↗</a>
+      </div>
+    </article>
     <h3 id="episode" class="episode-heading"><span lang="en">A policy ships mid-episode. What runs next?</span><span lang="zh-CN">回合中途发布新策略，机器人用哪版？</span></h3>
     <p class="work-intro">
       <span lang="en">In my asynchronous training setup the robot handles execution and human takeover, the inference worker loads the policy, and the learner manages replay and publication. A new checkpoint can appear between two calls in the same episode.</span>
@@ -890,6 +964,7 @@
       <h4><span lang="en">Source</span><span lang="zh-CN">源码与资料</span></h4>
       <ul>
         <li><a href="https://github.com/yunhe12x/post-training-101">github.com/yunhe12x/post-training-101</a></li>
+        <li><a href="#rlpd"><span lang="zh-CN">RLPD 框架与核心代码</span><span lang="en">RLPD code walkthrough</span></a></li>
         <li><a href="https://github.com/yunhe12x/post-training-101/tree/main/reports"><span lang="en">Research reports</span><span lang="zh-CN">调研报告</span></a></li>
         <li><span class="muted"><span lang="en">English narration: Kokoro-82M (offline TTS); the Chinese cuts are captioned, without voice-over. Visuals: Python, PIL, LaTeX, PyTorch.</span><span lang="zh-CN">英文版配音：Kokoro-82M（离线 TTS）；中文版为无配音字幕版。画面：Python、PIL、LaTeX、PyTorch。</span></span></li>
       </ul>
@@ -901,6 +976,8 @@
 <script defer src="assets/chapters.js"></script>
 <script defer src="assets/anatomy.js"></script>
 <script defer src="assets/systems.js"></script>
+<script defer src="assets/rlpd-data.js"></script>
+<script defer src="assets/rlpd.js"></script>
 <script defer src="assets/app.js"></script>
 </body>
 </html>
