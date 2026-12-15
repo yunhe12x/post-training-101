@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 390" fill="none">
+  <defs>
+    <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+      <path d="M26 0H0V26" stroke="#4fd8ff" stroke-opacity=".08"/>
+      <circle cx="1" cy="1" r="1" fill="#4fd8ff" fill-opacity=".24"/>
+    </pattern>
+    <linearGradient id="shell" x2=".22" y2="1">
+      <stop stop-color="#314150"/><stop offset=".48" stop-color="#17222f"/><stop offset="1" stop-color="#0e141f"/>
+    </linearGradient>
+    <radialGradient id="hub">
+      <stop stop-color="#2a4053"/><stop offset=".88" stop-color="#131d2a"/><stop offset="1" stop-color="#253848"/>
+    </radialGradient>
+    <radialGradient id="target">
+      <stop stop-color="#ffb547" stop-opacity=".23"/><stop offset="1" stop-color="#ffb547" stop-opacity="0"/>
+    </radialGradient>
+    <g id="pivot" stroke="#8199af">
+      <circle r="24" fill="url(#hub)"/>
+      <circle r="19" stroke-opacity=".5"/>
+      <circle r="12" fill="#111b28"/>
+      <path d="M-16 0H-9M16 0H9M0-16V-9M0 16V9"/>
+      <path d="M-19-19A27 27 0 0 1 19-19" stroke="#4fd8ff" stroke-width="2"/>
+      <circle r="3" fill="#4fd8ff" stroke="none"/>
+    </g>
+    <g id="arm">
+      <path d="M14 317H169M22 331H158" stroke="#506477"/>
+      <g stroke="#849aac" fill="url(#shell)" stroke-linejoin="round">
+        <path d="M25 316L34 301H52L59 268H107L115 301H134L141 316Z"/>
+        <path d="M33 306H132M47 312V307M119 312V307M54 297H114"/>
+        <path d="M65 265L35 158Q34 134 55 130L65 129Q83 132 86 150L111 255Z"/>
+        <path d="M67 239L49 170M75 228L61 176" stroke-opacity=".7"/>
+        <use href="#pivot" x="86" y="262"/>
+        <path d="M46 139L128 60Q144 46 160 59Q175 77 160 94L76 168Z"/>
+        <path d="M75 122L132 67M90 125L141 77" stroke-opacity=".7"/>
+        <use href="#pivot" x="61" y="152"/>
+        <path d="M130 96Q120 61 143 57Q160 51 172 77L190 125L168 139Z"/>
+        <path d="M168 115L175 113" stroke="#4fd8ff" stroke-width="2.6"/>
+        <use href="#pivot" x="149" y="78"/>
+        <path d="M161 134L194 120L204 136L174 155Z"/>
+        <path d="M174 139L186 180L219 175L209 142L196 130Z"/>
+        <path d="M177 149L210 140M182 164L213 155" stroke-opacity=".7"/>
+        <path d="M192 177H220V215H192Z"/>
+        <circle cx="199" cy="186" r="3"/><circle cx="199" cy="206" r="3"/>
+        <path d="M220 178H242V184H226V188H220ZM220 204H226V208H242V214H220Z"/>
+      </g>
+      <path d="M85 262L61 152L149 78L184 140L206 195H244" stroke="#4fd8ff" stroke-opacity=".7" stroke-dasharray="3 5"/>
+    </g>
+  </defs>
+  <rect width="520" height="390" fill="url(#grid)"/>
+  <g stroke="#4fd8ff" opacity=".25">
+    <circle cx="260" cy="196" r="146"/>
+    <circle cx="260" cy="196" r="120" stroke-dasharray="2 8"/>
+    <path d="M14 196H506M260 30V362" stroke-dasharray="5 6"/>
+    <path d="M4 21V4H21M499 4H516V21M516 369V386H499M21 386H4V369"/>
+  </g>
+  <g fill="#a7bccd" font-family="monospace" letter-spacing="1" font-size="13">
+    <text x="20" y="30">ACT / WAM / π0.5</text>
+    <text x="500" y="30" text-anchor="end">ISAAC LAB</text>
+    <text x="85" y="357" text-anchor="middle">ARM L</text>
+    <text x="435" y="357" text-anchor="middle">ARM R</text>
+  </g>
+  <use href="#arm"/>
+  <use href="#arm" transform="translate(520 0) scale(-1 1)"/>
+  <circle cx="260" cy="196" r="72" fill="url(#target)"/>
+  <g stroke="#ffb547">
+    <path fill="#382b20" d="M230 186H255V206H230Z"/>
+    <path d="M236 191V201M240 191V201" opacity=".6"/>
+    <path fill="#392f25" d="M274 186H290V206H274Z"/>
+    <path fill="#ffb547" fill-opacity=".24" d="M262 189H274V203H262Z"/>
+    <path d="M263 194H266M263 198H266"/>
+    <path d="M258 165V134H304M258 229V266"/>
+    <circle cx="258" cy="196" r="34" stroke-dasharray="3 4"/>
+    <path d="M221 240H249M243 235L249 240L243 245M297 240H269M275 235L269 240L275 245"/>
+  </g>
+  <g text-anchor="middle" font-family="monospace" fill="#ffbf5e" font-size="14">
+    <text x="271" y="122">USB-A</text>
+    <text x="260" y="287">r ∈ {0, 1}</text>
+  </g>
+</svg>

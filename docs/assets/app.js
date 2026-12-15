@@ -17,7 +17,25 @@
     listeners.forEach(function (fn) { fn(l); });
   }
   function onLang(fn) { listeners.push(fn); }
-  document.querySelectorAll("[data-setlang]").forEach(function (b) { b.addEventListener("click", function () { setLang(b.dataset.setlang); }); });
+  document.querySelectorAll("[data-setlang]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (lang === b.dataset.setlang) return;
+      var note = $(".training-note:target, #episode:target, #vla:target, #pi05:target");
+      var rect = note && note.getBoundingClientRect();
+      var view = rect && rect.top < nav.offsetHeight + 48 && rect.bottom > nav.offsetHeight
+        ? note : sections.find(function (s) { return s.getBoundingClientRect().bottom > nav.offsetHeight; });
+      var before = view && view.getBoundingClientRect().top;
+      setLang(b.dataset.setlang);
+      if (view && before < nav.offsetHeight + 48) {
+        window.scrollBy({ top: view.getBoundingClientRect().top - before, behavior: "instant" });
+      }
+      var url = new URL(location.href);
+      if (url.searchParams.has("lang")) {
+        url.searchParams.set("lang", lang);
+        history.replaceState(history.state, "", url);
+      }
+    });
+  });
 
   // ------------------------------------------------------------ helpers
   function $(s, el) { return (el || document).querySelector(s); }
@@ -46,16 +64,16 @@
   var METHODS = [
     { id: "sft", name: "SFT", regime: "trainer", mu: bi("fixed dataset D", "固定数据集 D"),
       psi: "m_t\\in\\{0,1\\}\\ \\ (\\text{loss mask})",
-      note: bi("Supervised fine-tuning: ψ is one on the masked response tokens.", "监督微调：ψ 在被 mask 选中的回答 token 上等于 1。") },
+      note: bi("The response mask selects the terms. A separate denominator sets how much each token counts.", "回答掩码决定哪些项参与训练，归约分母决定每个 token 有多大权重。") },
     { id: "dpo", name: "DPO", regime: "trainer", mu: bi("fixed preference pairs (chosen, rejected)", "固定偏好对（chosen, rejected）"),
       psi: "\\pm\\,\\beta\\,\\sigma(\\hat r_l-\\hat r_w),\\quad \\hat r=\\beta\\log\\frac{\\pi_\\theta}{\\pi_{\\mathrm{ref}}}",
-      note: bi("A sigmoid-weighted push: up on the chosen answer, down on the rejected one.", "sigmoid 加权：拉高被选中的回答，压低被拒绝的回答。") },
-    { id: "ppo", name: "PPO / GRPO", regime: "systems", mu: bi("fresh samples from the old policy (online)", "从旧策略实时采样（在线）"),
-      psi: "\\rho_t\\hat A_t\\ \\ (\\text{clipped}),\\quad \\rho_t=\\frac{\\pi_\\theta}{\\pi_{\\mathrm{old}}}",
-      note: bi("Weight each token by a clipped importance ratio times an advantage.", "用截断后的重要性比率乘以优势为每个 token 加权。") },
+      note: bi("The preferred answer gets a positive coefficient and the rejected one a negative coefficient. Both depend on the reference scores.", "优选回答的系数为正，拒选回答的系数为负。两者的大小都受参考分数影响。") },
+    { id: "ppo", name: "PPO / GRPO", regime: "systems", mu: bi("behavior policy, here equal to the old policy", "行为策略，本例假定它与旧策略相同"),
+      psi: "\\rho_t\\hat A_t\\,\\mathbf{1}_{\\rm active},\\quad \\rho_t=\\frac{\\pi_\\theta}{\\pi_{\\mathrm{old}}}",
+      note: bi("For a clipped surrogate with fixed advantage, the gradient vanishes where the constant branch wins. The active branch depends on the sign of the advantage.", "在优势固定的裁剪目标中，若取到常数分支，该项梯度就为零。判断哪一支生效时要看优势的符号。") },
     { id: "opd", name: bi("On-policy distillation", "在线蒸馏"), regime: "systems", mu: bi("fresh samples from the student", "从学生模型实时采样"),
       psi: "\\log\\pi_{\\mathrm{teacher}}(y_t)-\\log\\pi_\\theta(y_t)",
-      note: bi("The teacher-minus-student log-probability is the per-token signal.", "教师与学生的对数概率之差就是逐 token 的信号。") }
+      note: bi("One possible signal for language distillation is a sampled log ratio on a shared prefix. Robot recovery can instead use action targets.", "语言蒸馏的一种做法是在相同前缀上计算采样词的对数概率差。机器人恢复任务还可用连续动作目标。") }
   ];
 
   var LAYERS = [
@@ -159,23 +177,18 @@
     { c: C.coral, t: bi("Maintenance flags", "维护状态"), b: bi("torchtune: not actively developed · ReaLHF: archived → AReaL · TorchForge → TorchTitan · Cosmos-RL: limited", "torchtune 停止积极开发 · ReaLHF 归档 → AReaL · TorchForge → TorchTitan · Cosmos-RL 有限维护") }
   ];
   var ANSWERS = {
-    offline: { c: C.blue, t: bi("Offline", "离线"), items: [
-      bi("**TRL** (+ PEFT) for SFT / DPO", "SFT / DPO 用 **TRL**（+ PEFT）"),
-      bi("Scale: **DeepSpeed** or **FSDP2**", "扩展规模：**DeepSpeed** 或 **FSDP2**"),
-      bi("Recipes: LLaMA-Factory · ms-swift · Axolotl", "配方：LLaMA-Factory · ms-swift · Axolotl"),
-      bi("Memory-bound: **QLoRA** · **Unsloth**", "显存受限：**QLoRA** · **Unsloth**"),
-      bi("TPU / JAX: **Tunix**", "TPU / JAX：**Tunix**")] },
-    reuse: { c: C.teal, t: bi("Reuse a complete runtime", "复用完整运行时"), items: [
-      bi("Default prototype: **SkyRL** (FSDP2 + vLLM)", "默认原型：**SkyRL**（FSDP2 + vLLM）"),
-      bi("Team platform, many recipes: **verl V1**", "团队平台、配方丰富：**verl V1**"),
-      bi("HF + DeepSpeed assets: **OpenRLHF**", "已有 HF + DeepSpeed 资产：**OpenRLHF**"),
-      bi("Megatron + big MoE: **slime** · **Miles** · **NeMo RL**", "Megatron + 大 MoE：**slime** · **Miles** · **NeMo RL**"),
-      bi("Multi-domain pipelines: **ROLL**", "多领域流水线：**ROLL**")] },
-    own: { c: C.amber, t: bi("Own the learner", "自己持有 learner"), items: [
-      bi("New critics / Q / target, replay, UTD, inner loops", "新的 critic / Q / target、回放、UTD、内层循环"),
-      bi("+ **FSDP2 / DeepSpeed** for execution", "+ 用 **FSDP2 / DeepSpeed** 负责执行"),
-      bi("+ **vLLM / SGLang** + weight sync for generation", "+ 用 **vLLM / SGLang** + 权重同步负责生成"),
-      bi("Keep the algorithm in plain PyTorch", "算法保持为纯 PyTorch")] }
+    offline: { c: C.blue, t: bi("Start with a fixed-data trainer", "先在固定数据上验证训练器"), items: [
+      bi("Save a packed SFT batch or a DPO pair with reference scores. Verify the supervised positions and gradients in a small reference implementation.", "保存一批打包后的 SFT 样本，或一对带参考分数的偏好样本。用小型参考实现复核监督位置与梯度。"),
+      bi("Compare **TRL** with a recipe such as LLaMA-Factory, ms-swift or Axolotl. For JAX on TPU, evaluate Tunix.", "用 **TRL** 与 LLaMA-Factory、ms-swift 或 Axolotl 的现成配方做对照。若在 TPU 上用 JAX，也可评估 Tunix。"),
+      bi("If memory is tight, test PEFT, QLoRA or Unsloth separately from sharding with FSDP2 or DeepSpeed. Repeat the same update after each change.", "显存不足时，将 PEFT、QLoRA 或 Unsloth 与 FSDP2、DeepSpeed 等分片选项分开测试。每次改动后重复同一步更新。")] },
+    reuse: { c: C.teal, t: bi("Keep the runtime and test the hook", "先复用运行时，验证算法接口"), items: [
+      bi("Feed one complete group and one incomplete group to the candidate hook. Can it recover the original members, behavior probabilities and effective denominator?", "给待测接口各传一个完整组和一个缺成员的组。检查能否还原组成员、行为概率和有效分母。"),
+      bi("Try an existing **SkyRL** or **verl** recipe. A DeepSpeed deployment may favor OpenRLHF. For Megatron MoE compare slime, Miles and NeMo RL. For multiple domains include ROLL.", "可从 **SkyRL** 或 **verl** 的现成配方起步。已有 DeepSpeed 时看 OpenRLHF，Megatron MoE 路线对照 slime、Miles 和 NeMo RL，多领域任务再考虑 ROLL。"),
+      bi("If group members vanish before this hook, move the check into admission and replay the queue before adding concurrency.", "若到达接口前已丢失组成员，把检查前移到准入环节。先回放同一队列，再增加并发。")] },
+    own: { c: C.amber, t: bi("Control the update schedule", "自己控制学习器的更新顺序"), items: [
+      bi("If a new critic, target network or replay schedule changes the inner loop, write one update in **PyTorch**. Include the order of target updates.", "若新的价值网络、目标网络或回放比例改变了内层循环，先用 **PyTorch** 写出一次更新，明确目标网络何时同步。"),
+      bi("Keep existing execution backends such as FSDP2 or DeepSpeed. For text generation, verify a weight round trip with vLLM or SGLang.", "保留 FSDP2 或 DeepSpeed 等执行后端。文本生成场景下，用 vLLM 或 SGLang 验证一次权重发布与加载。"),
+      bi("Restart from a checkpoint. Compare the next sample IDs, target parameters and release version with an uninterrupted run.", "从检查点恢复，拿下一批样本 ID、目标网络参数与策略版本，对照未中断的运行。")] }
   };
   var SPECIAL = [
     { c: C.violet, t: bi("Existing agent harness", "已有 Agent 执行框架"), b: bi("rLLM · Agent Lightning · ART", "rLLM · Agent Lightning · ART") },
@@ -220,11 +233,11 @@
     "        policy_version = runtime.publish_weights(learner)"
   ];
   var TAKEAWAYS = [
-    { c: C.amber, t: bi("One gradient, two choices", "一个梯度，两个选择"), b: bi("Data source μ and weight ψ. μ fixed → trainer problem; μ = π_θ → systems problem.", "数据来源 μ 与权重 ψ。μ 固定 → 训练器问题；μ = π_θ → 系统问题。") },
-    { c: C.blue, t: bi("Compose by layer", "按层组合"), b: bi("One component per role; verify the whole path (model ↔ backend ↔ weight sync ↔ engine ↔ trajectory ↔ update) before trusting a feature matrix.", "每个角色一个部件；在相信功能矩阵之前，先验证整条路径（模型 ↔ 后端 ↔ 权重同步 ↔ 引擎 ↔ 轨迹 ↔ 更新）。") },
-    { c: C.teal, t: bi("Systems differ beyond algorithm lists", "差距不在算法列表"), b: bi("Scheduling, train–inference consistency, MoE depth, weight transfer and recovery decide the outcome.", "调度、训练推理一致性、MoE 深度、权重传输与恢复能力决定结果。") },
-    { c: C.violet, t: bi("Own the math, reuse the runtime", "掌握数学，复用运行时"), b: bi("Own the trajectory contract, objective and update rule; reuse engines and sharding backends.", "自己掌握轨迹契约、目标函数与更新规则；复用推理引擎和分片后端。") },
-    { c: C.coral, t: bi("Optimize cost-to-target", "优化达标成本"), b: bi("One bottleneck at a time, anchored by a reference implementation.", "一次解决一个瓶颈，以参考实现为锚点。") }
+    { c: C.amber, t: bi("An auditable batch", "一批可解码的标签"), b: bi("Save response spans after image expansion, truncation and packing. Check the first answer token and the stop token.", "保存图像展开、截断与打包后的回答区间。复查回答首词与停止符。") },
+    { c: C.blue, t: bi("An admission log", "一份队列准入记录"), b: bi("Match prompt and response IDs before and after filtering. Count complete groups by length.", "按提示与回答 ID 核对过滤前后差异。按长度分桶，统计还有多少完整组。") },
+    { c: C.teal, t: bi("A probability trace", "一次同版概率对照"), b: bi("At identical weights and tokens, replay the sampling support before attributing a gap to queued versions.", "固定权重和 token，重放采样候选集，再判断剩下的差异是否来自版本滞后。") },
+    { c: C.violet, t: bi("One reference update", "一次可重放的更新"), b: bi("Compare the loss denominator, gradient and next parameter values before increasing concurrency.", "增大并发前，逐项对齐损失分母、梯度与更新后的参数。") },
+    { c: C.coral, t: bi("A cost and quality report", "一份达标成本报告"), b: bi("Separate startup costs, long-problem scores and GPU-hours to target. Report misses alongside successful runs.", "单列启动开销、长题得分和达标 GPU 小时。保留未达标的运行记录。") }
   ];
   var TRACKS = [
     { s: "\\mu", c: C.blue, n: bi("behavior", "行为策略"), d: bi("What the engine actually sampled (rollout logprobs).", "引擎实际采样的分布（rollout logprob）。") },
@@ -241,7 +254,68 @@
   }
 
   // --- methods
-  var curMethod = "sft";
+  var curMethod = "ppo";
+  var auditChoice = { sft: 0, dpo: 0, ppo: 0, opd: 0 };
+  // All numbers in these checks are constructed, with one variable changed per pair.
+  var audits = {
+    sft: {
+      question: bi("One short answer has 1 supervised token and one long answer has 3. How much of the loss weight goes to the long one?", "一个短回答有 1 个有效 token，长回答有 3 个。长回答占总损失权重的多少？"),
+      variants: [bi("Token mean", "按 token 平均"), bi("Sequence mean", "按回答平均")],
+      result: function (i) { return i ? "3 × 1/6 = 50%" : "3 × 1/4 = 75%"; },
+      reason: bi("A change of denominator alone shifts the balance. Split the batch across two ranks and compare the gradient against the intended full-batch mean.", "只改分母，两个回答的相对权重就变了。把这批样本拆到两张卡，再用选定的整批均值复核梯度。"),
+      href: "#sft-loss", link: bi("Check the mask", "检查回答掩码")
+    },
+    dpo: {
+      question: bi("The policy’s preferred-minus-rejected log score is 1 and β = 1. What if a cache returns a reference gap of 1.5 from another image instead of 0.5?", "策略对优选与拒选回答的对数概率差为 1，β = 1。参考模型的差值是 0.5，若缓存误命中另一张图的 1.5，会怎样？"),
+      variants: [bi("Matching image", "同图参考分数"), bi("Stale image", "错图缓存")],
+      result: function (i) {
+        var diff = (i ? 1.5 : 0.5) - 1;
+        return "ψ⁺ = σ(" + diff + ") = " + (1 / (1 + Math.exp(-diff))).toFixed(3);
+      },
+      reason: bi("An incorrect cache hit increases this pair’s weight. Bypass the cache on the same crop and verify both candidate scores before reusing it.", "错图会放大这对样本的权重。对同一裁切关掉缓存重算两个回答，分数一致后再恢复复用。"),
+      href: "#multimodal", link: bi("Move the obstacle", "移动障碍物")
+    },
+    ppo: {
+      question: bi("The token ratio is 1.4 with a clip range of [0.8, 1.2]. Does exceeding the upper bound always stop its gradient?", "一个 token 的概率比为 1.4，裁剪区间为 [0.8, 1.2]。超过上界就一定没有梯度吗？"),
+      variants: [bi("Advantage +1", "优势 +1"), bi("Advantage −1", "优势 −1")],
+      result: function (i) {
+        var a = i ? -1 : 1, raw = 1.4 * a, clipped = 1.2 * a;
+        return "J = min(" + raw + ", " + clipped + ") = " + Math.min(raw, clipped) + "  ·  ψ = " + (raw < clipped ? raw : 0);
+      },
+      reason: bi("With positive advantage the objective is flat here. With negative advantage, raising this token’s probability makes the objective worse. Check the derivative with respect to log probability before averaging.", "优势为正时，此处目标封顶。优势为负时，继续提高这个词的概率会让目标变差。先逐项核对目标对对数概率的导数，再做平均。"),
+      href: "#loop", link: bi("Trace the ratio", "追踪概率比")
+    },
+    opd: {
+      question: bi("The student assigned 0.25 to the sampled token. The teacher gives it 0.5 at the correct prefix and 0.125 at the previous one. Which way does the update point?", "学生给采样词的概率为 0.25。教师在正确前缀给 0.5，在前一个位置给 0.125。更新方向会怎样变化？"),
+      variants: [bi("Same prefix", "同一前缀"), bi("One token early", "提前一词")],
+      result: function (i) {
+        var teacher = i ? 0.125 : 0.5;
+        return "ψ = ln(" + teacher + " / 0.25) = " + Math.log(teacher / 0.25).toFixed(3);
+      },
+      reason: bi("One position error flips the sign. Replay a saved student prefix and check the teacher’s next-token index. For robot recovery, align the visited state before comparing action targets.", "取错一位就会翻转符号。保存学生实际访问的前缀，复查教师打分位置。换成机器人恢复动作时，先核对师生面对的是否同一个状态。"),
+      href: "#robotics", link: bi("Inspect recovery states", "查看恢复状态")
+    }
+  };
+  function renderAudit() {
+    var audit = audits[curMethod], selected = auditChoice[curMethod], el = $("#method-audit");
+    var citation = curMethod === "ppo"
+      ? ' · <a href="https://spinningup.openai.com/en/latest/algorithms/ppo.html">PPO-Clip</a>'
+      : curMethod === "dpo" ? ' · <a href="https://arxiv.org/abs/2305.18290">DPO</a>' : "";
+    el.innerHTML = '<p class="eyebrow">' + (lang === "zh" ? "构造算例" : "Worked example") + citation + "</p>" +
+      "<h3>" + esc(T(audit.question)) + '</h3><div class="choices">' +
+      audit.variants.map(function (v, i) { return '<button type="button" aria-pressed="' + (i === selected) + '">' + esc(T(v)) + "</button>"; }).join("") +
+      '</div><output id="audit-result"></output><p>' + esc(T(audit.reason)) + '</p><a href="' + audit.href + '">' + esc(T(audit.link)) + " →</a>";
+    var output = $("#audit-result");
+    output.textContent = audit.result(selected);
+    var buttons = $$("button", el);
+    buttons.forEach(function (b, i) {
+      b.addEventListener("click", function () {
+        auditChoice[curMethod] = i;
+        buttons.forEach(function (button, j) { button.setAttribute("aria-pressed", String(i === j)); });
+        output.textContent = audit.result(i);
+      });
+    });
+  }
   function renderMethods() {
     $("#methods").innerHTML = METHODS.map(function (m) {
       return '<button class="chip" data-m="' + m.id + '" aria-pressed="' + (m.id === curMethod) + '">' + esc(T(m.name)) + "</button>";
@@ -251,10 +325,15 @@
     $("#method-card").innerHTML =
       '<div><span class="mlabel" style="color:var(--cyan)">' + (lang === "zh" ? "数据来源 μ" : "DATA SOURCE μ") + '</span><div class="mval">' + esc(T(m.mu)) + "</div>" +
       '<span class="regime" style="color:' + (sys ? "var(--coral)" : "var(--blue)") + '">' +
-      (sys ? (lang === "zh" ? "μ = π_θ · 系统问题" : "μ = π_θ · SYSTEMS PROBLEM") : (lang === "zh" ? "μ 固定 · 训练器问题" : "μ FIXED · TRAINER PROBLEM")) + "</span></div>" +
+      (sys ? (lang === "zh" ? "在线采样 · 记录策略版本" : "ONLINE · RECORD THE POLICY VERSION") : (lang === "zh" ? "固定数据 · 保存标签与分母" : "OFFLINE · SAVE LABELS AND DENOMINATOR")) + "</span></div>" +
       '<div><span class="mlabel" style="color:var(--amber)">' + (lang === "zh" ? "TOKEN 权重 ψ" : "TOKEN WEIGHT ψ") + '</span><div class="mval overflow-x">' + tex(m.psi, false) + '</div><p class="muted" style="margin-top:14px;font-size:15px">' + esc(T(m.note)) + "</p></div>";
-    $$("#methods .chip").forEach(function (b) { b.addEventListener("click", function () { curMethod = b.dataset.m; renderMethods(); }); });
+    $$("#methods .chip").forEach(function (b) { b.addEventListener("click", function () {
+      curMethod = b.dataset.m;
+      renderMethods();
+      $('#methods [data-m="' + curMethod + '"]').focus({ preventScroll: true });
+    }); });
     renderMath($("#method-card"));
+    renderAudit();
   }
 
   // --- stack
@@ -358,13 +437,13 @@
       $("#st-g-o").textContent = g + "s"; $("#st-r-o").textContent = r + "s"; $("#st-t-o").textContent = t + "s"; $("#st-w-o").textContent = w + "s";
       var seq = g + r + t + w, pipe = Math.max(g + r, t) + w, M = seq;
       function blk(x0, d, c, lbl) { return d <= 0 ? "" : '<div class="blk" style="left:' + (100 * x0 / M) + "%;width:" + (100 * d / M) + "%;background:" + c + '">' + lbl + "</div>"; }
-      var pg = (g + r >= t) ? 0 : t - g - r;
+      var saved = pipe - (Math.max(g + r, t / 2) + w);
       $("#st-gantt").innerHTML =
         '<div class="lane"><span>' + (L ? "串行" : "sequential") + '</span><div class="tl">' + blk(0, g, "var(--teal)", "gen") + blk(g, r, "var(--amber)", "") + blk(g + r, t, "var(--blue)", "train") + blk(g + r + t, w, "var(--coral)", "") + "</div></div>" +
         '<div class="lane"><span>' + (L ? "流水化·生成" : "pipelined · gen") + '</span><div class="tl">' + blk(0, g, "var(--teal)", "gen") + blk(g, r, "var(--amber)", "") + "</div></div>" +
         '<div class="lane"><span>' + (L ? "流水化·训练" : "pipelined · train") + '</span><div class="tl">' + blk(0, t, "var(--blue)", "train") + blk(Math.max(g + r, t), w, "var(--coral)", "") + "</div></div>";
       $("#st-txt").innerHTML = (L ? "串行 " : "Sequential ") + "<b class='acc'>" + seq + "s</b> · " + (L ? "流水化 ≈ " : "pipelined ≈ ") + "<b class='acc'>" + pipe + "s</b> (" + (seq / pipe).toFixed(2) + "×). " +
-        (L ? "重叠的前提是允许一步的策略滞后；权重同步仍在关键路径上。" : "Overlap requires accepting one step of policy lag; weight sync stays on the critical path.");
+        (L ? "假设允许一步滞后、两侧资源独立、同步串行。训练耗时减半，稳态每步还能省 " + saved + " 秒。" : "Assume one step of lag, independent resources and serial weight sync. Halving training time would save another " + saved + " s per steady-state step.");
       $$("#calc-step input").forEach(fill);
     }
     $$("#calc-step input").forEach(function (i) { i.addEventListener("input", upStep); }); upStep();
@@ -432,12 +511,12 @@
   function renderDecision() {
     $("#q2").className = "q " + (q1 === "yes" ? "on" : "off");
     $$("[data-q1]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.q1 === q1)); });
-    $$("[data-q2]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.q2 === q2)); });
+    $$("[data-q2]").forEach(function (b) { b.disabled = q1 !== "yes"; b.setAttribute("aria-pressed", String(b.dataset.q2 === q2)); });
     var key = q1 === "no" ? "offline" : q1 === "yes" && q2 === "yes" ? "reuse" : q1 === "yes" && q2 === "no" ? "own" : null;
     var a = $("#answer");
     if (!key) {
-      a.innerHTML = '<span class="tag">' + (lang === "zh" ? "建议" : "Recommendation") + "</span><h3>" + (lang === "zh" ? "回答左侧的问题" : "Answer the questions") + '</h3><p class="muted">' +
-        (lang === "zh" ? "两个问题决定路线：数据是否在线产生？你的想法是否落在现有接口内？" : "Two questions pick the route: is the data produced online, and does your idea fit an existing interface?") + "</p>";
+      a.innerHTML = '<span class="tag">' + (lang === "zh" ? "试算" : "Try it") + "</span><h3>" + (lang === "zh" ? "一次异步 GRPO 改动" : "An asynchronous GRPO change") + '</h3><p class="muted">' +
+        (lang === "zh" ? "在线采样先选「是」。若只需修改组内优势，第二问也可以选「是」。若接口看不到缺失的回答，切换第二问，比较需要接管的环节。" : "Choose Yes for online sampling. A new advantage formula may fit an existing hook. Switch the second answer if that hook never sees the dropped responses.") + "</p>";
       a.style.removeProperty("--c");
       return;
     }
@@ -779,13 +858,15 @@
   // ============================================================ chrome
   var nav = $("#nav"), prog = $("#progress");
   var sections = $$("section[id]");
+  var navLinks = $$(".nav-links a");
+  var navSections = navLinks.map(function (a) { return $(a.getAttribute("href")); });
   function onScroll() {
     var y = window.scrollY, h = document.documentElement.scrollHeight - window.innerHeight;
     prog.style.width = (h > 0 ? 100 * y / h : 0) + "%";
     nav.classList.toggle("scrolled", y > 20);
     var cur = null;
-    sections.forEach(function (s) { if (s.getBoundingClientRect().top < window.innerHeight * 0.35) cur = s.id; });
-    $$(".nav-links a").forEach(function (a) { a.classList.toggle("active", a.getAttribute("href") === "#" + cur); });
+    navSections.forEach(function (s) { if (s.getBoundingClientRect().top < window.innerHeight * 0.35) cur = s.id; });
+    navLinks.forEach(function (a) { a.classList.toggle("active", a.getAttribute("href") === "#" + cur); });
   }
   window.addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
@@ -794,51 +875,6 @@
   }, { rootMargin: "0px 0px -8% 0px" }) : null;
   $$(".rv").forEach(function (el) { if (io) io.observe(el); else el.classList.add("in"); });
 
-  // ============================================================ hero canvas
-  (function hero() {
-    var cv = $("#hero-canvas"); if (!cv) return;
-    var ctx = cv.getContext("2d"), W = 0, H = 0, dpr = Math.min(2, window.devicePixelRatio || 1);
-    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var cols = ["#ffb547", "#ff6f73", "#5f9dff", "#3fe0b8", "#a98bff", "#7fe28a"];
-    var pts = [];
-    for (var i = 0; i < 140; i++) pts.push({ x: Math.random(), y: Math.random(), z: Math.random(), s: 0.2 + Math.random() * 0.8 });
-    function size() { W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
-    size(); window.addEventListener("resize", size);
-    var visible = true;
-    if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { visible = e[0].isIntersecting; }).observe(cv);
-    var t0 = performance.now();
-    function frame(now) {
-      var t = (now - t0) / 1000;
-      if (visible) {
-        ctx.clearRect(0, 0, W, H);
-        // six slabs, gently breathing, at the right
-        var cx = W * (W > 900 ? 0.72 : 0.5), cy = H * 0.52, w = Math.min(560, W * 0.42), dx = w * 0.22, dy = -w * 0.08;
-        for (var k = 0; k < 6; k++) {
-          var y = cy + (k - 2.5) * Math.min(64, H * 0.065) + Math.sin(t * 0.6 + k * 0.7) * 3;
-          var x = cx - w / 2;
-          ctx.beginPath();
-          ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w + dx, y + dy); ctx.lineTo(x + dx, y + dy); ctx.closePath();
-          var a = 0.10 + 0.06 * Math.sin(t * 0.8 + k);
-          ctx.fillStyle = cols[k] + "14"; ctx.fill();
-          ctx.strokeStyle = cols[k]; ctx.globalAlpha = 0.25 + a; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
-          // a pulse traveling along each slab edge
-          var p = ((t * 0.12 + k * 0.17) % 1);
-          ctx.beginPath(); ctx.arc(x + p * w, y, 2, 0, 6.283); ctx.fillStyle = cols[k]; ctx.shadowColor = cols[k]; ctx.shadowBlur = 12; ctx.fill(); ctx.shadowBlur = 0;
-        }
-        // drifting dust
-        for (var j = 0; j < pts.length; j++) {
-          var q = pts[j];
-          var px = ((q.x + t * 0.004 * q.s) % 1) * W, py = ((q.y + Math.sin(t * 0.2 + j) * 0.003) % 1) * H;
-          ctx.globalAlpha = 0.12 + 0.25 * q.z; ctx.fillStyle = "#cfe0ff";
-          ctx.fillRect(px, py, 1.2 * q.s + 0.4, 1.2 * q.s + 0.4);
-        }
-        ctx.globalAlpha = 1;
-      }
-      if (!reduce) requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-  })();
-
   // ============================================================ boot
   function renderAll() {
     renderMethods(); renderLayers(); setupCalcs(); renderLoop(); renderTables(); renderLandscape(); renderAnatomy(); renderDecision(); renderCompose();
@@ -846,8 +882,10 @@
     renderChapters();
     renderMath(document);
   }
+  onLang(window.setupPostTraining());
   onLang(function () { renderAll(); });
   setLang(lang);
+  onScroll();
   setFilm(lang, false);
   setTrailer(lang);
   if (!window.katex) window.addEventListener("load", function () { renderMath(document); });

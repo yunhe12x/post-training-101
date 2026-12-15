@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Post-Training Systems, Layer by Layer · 后训练工具体系</title>
-<meta name="description" content="A senior post-training engineer's map of the LLM post-training tool stack, built from one gradient: layers, memory math, the RL loop, where frameworks really differ, and how to compose them. Two films: English (narrated) and Chinese (captioned).">
+<title>后训练基础设施 · Post-Training Systems — Hantao Zhou</title>
+<meta name="description" content="周涵韬的多模态与具身后训练实践。Trace visual supervision in RoboGolf, inspect human corrections in robot learning, compare simulated fleets and explore the Post-Training 101 guide.">
 <meta name="theme-color" content="#06080d">
-<meta property="og:title" content="Post-Training Systems, Layer by Layer">
-<meta property="og:description" content="One gradient, six layers, one loop. A layered, mathematical map of post-training tools — two films, English and Chinese.">
+<meta property="og:title" content="Post-Training Systems · 后训练基础设施">
+<meta property="og:description" content="From visual supervision to robot policy updates. Multimodal training, real-world feedback, fleet scaling and an interactive LLM post-training guide.">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://haokun12x.github.io/post-training-101/">
-<meta property="og:image" content="https://haokun12x.github.io/post-training-101/media/og.jpg">
+<meta property="og:url" content="https://yunhe12x.github.io/post-training-101/">
+<meta property="og:image" content="https://yunhe12x.github.io/post-training-101/media/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2306080d'/%3E%3Cpath d='M7 22h18M9 17h14M11 12h10' stroke='%23ffb547' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,11 +18,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500&family=Noto+Serif+SC:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/katex/katex.min.css">
 <link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/systems.css">
 <script>
   (function () {
-    var l = null;
-    try { l = localStorage.getItem("pt101-lang"); } catch (e) {}
-    if (!l) l = (navigator.language || "").toLowerCase().indexOf("zh") === 0 ? "zh" : "en";
+    var l = new URLSearchParams(location.search).get("lang");
+    if (l !== "zh" && l !== "en") {
+      try { l = localStorage.getItem("pt101-lang"); } catch (e) {}
+    }
+    if (l !== "zh" && l !== "en") l = (navigator.language || "").toLowerCase().indexOf("zh") === 0 ? "zh" : "en";
     document.documentElement.setAttribute("data-lang", l);
     document.documentElement.lang = l === "zh" ? "zh-CN" : "en";
   })();
@@ -32,20 +35,16 @@
 <div class="progress" id="progress"></div>
 
 <nav class="nav" id="nav">
-  <a class="brand" href="#top" aria-label="Post-Training Systems 101">
-    <svg class="brand-mark" viewBox="0 0 32 32" fill="none"><path d="M5 23h22M8 17.5h16M11 12h10" stroke="#ffb547" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="6.5" r="2" fill="#4fd8ff"/></svg>
-    PT · 101
+  <a class="brand" href="https://yunhe12x.github.io/haokun12x.github.io/#post-training">
+    <span aria-hidden="true">←</span> <span lang="en">Hantao Zhou</span><span lang="zh-CN">周涵韬</span>
   </a>
   <div class="nav-links">
-    <a href="#films"><span lang="en">Films</span><span lang="zh-CN">影片</span></a>
-    <a href="#equation"><span lang="en">Equation</span><span lang="zh-CN">公式</span></a>
-    <a href="#stack"><span lang="en">Stack</span><span lang="zh-CN">工具栈</span></a>
-    <a href="#arithmetic"><span lang="en">Arithmetic</span><span lang="zh-CN">算术</span></a>
-    <a href="#loop"><span lang="en">Loop</span><span lang="zh-CN">闭环</span></a>
-    <a href="#differ"><span lang="en">Differences</span><span lang="zh-CN">差异</span></a>
-    <a href="#landscape"><span lang="en">Landscape</span><span lang="zh-CN">版图</span></a>
-    <a href="#anatomy"><span lang="en">Anatomy</span><span lang="zh-CN">拆解</span></a>
-    <a href="#compose"><span lang="en">Compose</span><span lang="zh-CN">组合</span></a>
+    <a href="#systems"><span lang="en">Systems</span><span lang="zh-CN">系统</span></a>
+    <a href="#multimodal"><span lang="en">Vision</span><span lang="zh-CN">多模态</span></a>
+    <a href="#robotics"><span lang="en">Robotics</span><span lang="zh-CN">具身</span></a>
+    <a href="#fleet"><span lang="en">Scaling</span><span lang="zh-CN">机队实验</span></a>
+    <a href="#guide"><span lang="en">Guide</span><span lang="zh-CN">手册</span></a>
+    <a href="#trailer"><span lang="en">Films</span><span lang="zh-CN">影片</span></a>
   </div>
   <div class="lang-toggle" role="group" aria-label="Language">
     <button data-setlang="en" aria-pressed="true">EN</button>
@@ -53,143 +52,468 @@
   </div>
 </nav>
 
-<!-- ============================================================ HERO -->
 <header class="hero" id="top">
-  <canvas id="hero-canvas" aria-hidden="true"></canvas>
   <div class="wrap">
-    <p class="eyebrow rv"><span lang="en">A field guide · as of 2026-10-10</span><span lang="zh-CN">工程地图 · 截至 2026-10-10</span></p>
-    <h1 class="rv">
-      <span lang="en">Post-Training Systems,<br><em>layer by layer.</em></span>
-      <span lang="zh-CN">后训练工具体系<br><em>分层拆解</em></span>
-    </h1>
-    <p class="lead rv">
-      <span lang="en">Every post-training method is the same gradient with two dials: where the data comes from, and how each token is weighted. From that one equation follows the whole tool stack: six layers, the memory arithmetic, the RL loop, and where frameworks really differ. Told from a senior post-training engineer's bench, in two films: English with narration, Chinese with captions.</span>
-      <span lang="zh-CN">每一种后训练方法，都是同一个梯度上的两个旋钮：数据从哪里来，每个 token 如何加权。由这一个公式出发，可以推出整个工具体系：六层工具栈、显存算术、强化学习闭环，以及框架之间真正的差异。从资深后训练工程师的视角，配两部完整影片：英文版有配音，中文版为纯字幕版。</span>
-    </p>
-    <div class="cta rv">
-      <a class="btn primary" href="#trailer"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg><span lang="en">Watch the trailer</span><span lang="zh-CN">观看预告片</span></a>
-      <a class="btn" href="#films"><span lang="en">Full films · ~32 min</span><span lang="zh-CN">完整影片 · 约 32 分钟</span></a>
+    <div>
+      <p class="eyebrow"><span class="num">02</span> Post-Training Systems</p>
+      <h1>
+        <span lang="en">From rollouts<br>to <em>policy updates</em></span>
+        <span lang="zh-CN">后训练基础设施<br><em>从采样到策略更新</em></span>
+      </h1>
+      <p class="question">
+        <span lang="en">When can a learner trust the feedback it receives?</span>
+        <span lang="zh-CN">怎样把模型采样和环境反馈<wbr>变成可靠的策略更新？</span>
+      </p>
+      <p class="lead">
+        <span lang="en">I fine-tuned a vision-language model on RoboGolf and built a shared robot training framework. A correct answer can come from a textual clue. A successful insertion can come from the operator. Both cases require tracing the feedback to its source before using it to update a policy.</span><span lang="zh-CN">我参与了 RoboGolf 的视觉语言模型微调，也负责搭建机器人统一训练框架。看图答对，可能靠的是问题里的暗示。插接成功，可能靠的是操作员接手。我需要先找出反馈来自哪一步，才能决定这条数据怎么训练。</span>
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="#multimodal"><span lang="en">Visual supervision</span><span lang="zh-CN">多模态后训练</span> ↓</a>
+        <a class="btn" href="#robotics"><span lang="en">Robot learning</span><span lang="zh-CN">具身后训练</span> ↓</a>
+      </div>
     </div>
-    <div class="hero-meta rv">
-      <span><b>1</b> <span lang="en">equation</span><span lang="zh-CN">个公式</span></span>
-      <span><b>6</b> <span lang="en">layers</span><span lang="zh-CN">层工具栈</span></span>
-      <span><b>24</b> <span lang="en">chapters</span><span lang="zh-CN">个章节</span></span>
-      <span><b>2</b> <span lang="en">languages</span><span lang="zh-CN">种语言</span></span>
-    </div>
+    <a class="hero-diagram" href="#fleet">
+      <img src="assets/insertion.svg" alt="" width="520" height="390">
+      <span><span lang="en">Dual-arm USB insertion · Simulation study</span><span lang="zh-CN">双臂 USB 插入仿真 · 机队并行实验</span> ↘</span>
+    </a>
   </div>
-  <div class="scroll-cue" aria-hidden="true"></div>
 </header>
 
-<!-- ============================================================ TRAILER -->
-<section id="trailer">
+<main>
+<section id="systems" class="work">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">00</span><span lang="en">Trailer</span><span lang="zh-CN">预告片</span></p>
-    <div class="split trailer-split">
-      <div class="rv">
-        <h2><span lang="en">The whole system in <em>under two minutes.</em></span><span lang="zh-CN">两分钟，<em>看懂整套体系</em></span></h2>
-        <p class="muted">
-          <span lang="en">One gradient, two regimes, six layers, the arithmetic, the loop, the anatomy of the frameworks, and the rule that ties it together: own the math, reuse the runtime.</span>
-          <span lang="zh-CN">一个梯度、两种形态、六层工具栈、每层的算术、在线闭环、框架的拆解，以及把它们串起来的原则：掌握数学，复用运行时。</span>
+    <p class="eyebrow"><span class="num">01</span><span lang="en">Training objectives and data flow</span><span lang="zh-CN">算法目标与数据流</span></p>
+    <h2><span lang="en">Change the objective. <em>What must you record?</em></span><span lang="zh-CN">换一个训练目标，<em>要多记录什么？</em></span></h2>
+    <p class="work-intro">
+      <span lang="en">Start with the learner’s inputs, then work back to the sampler. Compare a fixed response, a group of model completions and a robot transition.</span>
+      <span lang="zh-CN">学习器做一次更新需要哪些数据？我用这个问题反推采样端该留下什么。切换算法，对比一条示范回答、一组在线回答和一次机器人状态转移。</span>
+    </p>
+    <div class="choices" id="objective-choices" role="group" aria-label="Training objective / 训练目标">
+      <button type="button" aria-pressed="false">SFT</button>
+      <button type="button" aria-pressed="true">GRPO</button>
+      <button type="button" aria-pressed="false">SAC / RLPD</button>
+    </div>
+    <div class="system-map" aria-live="polite">
+      <p id="objective-rule"></p>
+      <ol id="data-path"></ol>
+      <div class="accept">
+        <b><span lang="en">Check</span><span lang="zh-CN">验收</span></b>
+        <span id="accept-rule"></span>
+        <a id="objective-more"></a>
+      </div>
+    </div>
+    <div class="related note-links">
+      <span lang="en">Troubleshooting notes</span><span lang="zh-CN">排障手记</span>
+      <a href="#sft-loss"><span lang="en">SFT loss and label shifts</span><span lang="zh-CN">SFT 损失与标签移位</span> ↓</a>
+      <a href="#rollout"><span lang="en">Stale rollouts</span><span lang="zh-CN">异步采样的策略滞后</span> ↓</a>
+    </div>
+    <article class="training-note" id="sft-loss" aria-labelledby="sft-heading">
+      <div class="note-caption">
+        <span lang="en">SFT · Toy token sequence</span><span lang="zh-CN">SFT · 构造分词示例</span>
+        <a href="#systems"><span lang="en">Close</span><span lang="zh-CN">收起</span> ↑</a>
+      </div>
+      <h3 id="sft-heading"><span lang="en">Which token is the model learning to predict?</span><span lang="zh-CN">损失在下降，模型学的是哪一个词？</span></h3>
+      <p><span lang="en">The learner should predict 4, then EOS. Assume the model shifts the labels once internally. At position t the logits are scored against label[t+1]. Switch the input labels to see what changes.</span><span lang="zh-CN">这条示范只要求模型学会回答 4 并以 EOS 结束。假设模型内部做一次因果移位，位置 t 的 logits 对应 label[t+1]。切换数据管线交给模型的标签，检查监督目标。</span></p>
+      <div class="choices" id="mask-choices" role="group" aria-label="SFT labels / SFT 标签">
+        <button type="button" aria-pressed="true"><span lang="en">Response only</span><span lang="zh-CN">仅回答</span></button>
+        <button type="button" aria-pressed="false"><span lang="en">Include prompt</span><span lang="zh-CN">漏遮提示</span></button>
+        <button type="button" aria-pressed="false"><span lang="en">Shift twice</span><span lang="zh-CN">重复移位</span></button>
+      </div>
+      <div class="note-grid">
+        <table class="note-table" aria-labelledby="sft-heading">
+          <thead><tr><th scope="col">t</th><th scope="col">input[t]</th><th scope="col">label[t]</th><th scope="col">label[t+1]</th></tr></thead>
+          <tbody id="mask-rows"></tbody>
+        </table>
+        <div>
+          <p class="note-result" id="mask-result" aria-live="polite"></p>
+          <p class="caveat"><span lang="en">U and A mark user and assistant turns. × denotes an ignored label (−100). The last input has no next token. Actual token boundaries depend on the deployed tokenizer and template.</span><span lang="zh-CN">U、A 分别标记用户和助手。× 表示标签值为 −100，忽略该项。最后一位没有下一词。实际排查时要按使用的分词器和模板解码。</span></p>
+          <p><span lang="en">To rule out a reduction error, split the same packed batch into unequal microbatches. If token means are intended, a global supervised-token denominator should recover the unsplit gradient. A mismatch in the decoded targets points upstream to packing or shifting.</span><span lang="zh-CN">再把同一批打包结果拆成有效长度不同的两个微批。目标为 token 均值时，按全局有效 token 数归约应复现整批梯度。若解码出来的监督位置已错，先修截断、打包和移位。</span></p>
+        </div>
+      </div>
+      <div class="related">
+        <a href="#rollout"><span lang="en">Next · Rollout lag</span><span lang="zh-CN">下一篇 · 策略滞后</span> →</a>
+        <a href="https://yunhe12x.github.io/training-systems-fieldnotes/#note/sft-loss"><span lang="en">Archive · Full SFT note in Chinese</span><span lang="zh-CN">存档深读 · SFT 损失排查全文</span> ↗</a>
+      </div>
+    </article>
+    <article class="training-note" id="rollout" aria-labelledby="rollout-heading">
+      <div class="note-caption">
+        <span lang="en">Online RL · Synthetic queue</span><span lang="zh-CN">在线强化学习 · 构造队列</span>
+        <a href="#systems"><span lang="en">Close</span><span lang="zh-CN">收起</span> ↑</a>
+      </div>
+      <h3 id="rollout-heading"><span lang="en">Which samples does a freshness filter discard?</span><span lang="zh-CN">收紧版本差，会先丢掉哪些轨迹？</span></h3>
+      <p><span lang="en">The learner consumes these six responses at v12. Each sampler recorded the version it used throughout generation. Set the maximum gap between that version and v12. Long responses here have at least 1,024 tokens.</span><span lang="zh-CN">学习器在 v12 消费这六条回答。每条回答生成时固定权重，并记录实际使用的版本。调节允许的最大版本差，观察长度至少为 1,024 个 token 的长回答还能留下多少。</span></p>
+      <div class="choices" id="lag-choices" role="group" aria-label="Maximum policy lag / 最大版本差">
+        <button type="button" aria-pressed="false">Δ ≤ 0</button>
+        <button type="button" aria-pressed="true">Δ ≤ 1</button>
+        <button type="button" aria-pressed="false">Δ ≤ 2</button>
+        <button type="button" aria-pressed="false">Δ ≤ 4</button>
+      </div>
+      <div class="note-grid">
+        <table class="note-table" aria-labelledby="rollout-heading">
+          <thead><tr>
+            <th scope="col"><span lang="en">Group</span><span lang="zh-CN">题组</span></th><th scope="col">Tokens</th><th scope="col"><span lang="en">Policy</span><span lang="zh-CN">版本</span></th>
+            <th scope="col"><span lang="en">Reward</span><span lang="zh-CN">奖励</span></th>
+            <th scope="col">Δ</th><th scope="col"><span lang="en">Filter</span><span lang="zh-CN">筛选</span></th>
+          </tr></thead>
+          <tbody id="lag-rows"></tbody>
+        </table>
+        <div>
+          <p class="note-result" id="lag-result" aria-live="polite"></p>
+          <p id="group-result" class="countercheck" aria-live="polite"></p>
+          <p class="caveat"><span lang="en">This example deliberately puts older policies on longer responses. Compare length distributions before and after filtering on the actual queue before drawing conclusions.</span><span lang="zh-CN">这里刻意让长回答更多来自旧策略。判断真实队列是否存在长度偏差，需要比较筛选前后的长度分布。</span></p>
+          <p><span lang="en">Each prompt has three responses from different requests. This tests group membership only. For GRPO, also validate behavior versions, per-token log probabilities and whether mixing policies is allowed. If full groups are required, compare dropping an incomplete group with resampling it.</span><span lang="zh-CN">每道题的三条回答来自分开的请求。这里只查组成员。用于 GRPO 时还要核对行为版本、逐 token 对数概率和混用策略的条件。若必须整组训练，可对照丢弃残组和整组重采。</span></p>
+        </div>
+      </div>
+      <div class="related">
+        <a href="#episode"><span lang="en">Next · Episode pinning</span><span lang="zh-CN">继续 · 回合版本锁定</span> ↓</a>
+        <a href="https://yunhe12x.github.io/training-systems-fieldnotes/#note/rollout"><span lang="en">Archive · Full rollout note in Chinese</span><span lang="zh-CN">存档深读 · 策略滞后排查全文</span> ↗</a>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section id="multimodal" class="work">
+  <div class="wrap">
+    <p class="eyebrow"><span class="num">02</span><span lang="en">RoboGolf · Multimodal</span><span lang="zh-CN">RoboGolf · 多模态后训练</span></p>
+    <h2><span lang="en">Move one obstacle. <em>Does the answer change?</em></span><span lang="zh-CN">移动一个障碍物，<em>模型会改口吗？</em></span></h2>
+    <p class="work-intro">
+      <span lang="en">After a missed shot, the robot needs to tell whether the path was blocked before proposing a correction. In <a href="https://arxiv.org/html/2406.10157v5">RoboGolf</a> I worked on RGB-D and event-camera data, automated visual question answering labels, LLaVA fine-tuning and trajectory evaluation.</span>
+      <span lang="zh-CN">一次击球失败后，机器人要先判断球路是否受阻，才能提出修正。在 <a href="https://arxiv.org/html/2406.10157v5">RoboGolf 研究</a>中，我参与了 RGB-D 和事件相机数据处理、图文问答自动标注、LLaVA 微调与轨迹评估。</span>
+    </p>
+    <p class="case-scope">
+      <span lang="en">Design exercise · A model that always says “yes” passes the first image. Move the obstacle without changing the wording to test that shortcut. Geometry, token counts, preference pairs and scores below are illustrative.</span><span lang="zh-CN">场景推演 · 一个总答「会」的模型也能答对第一张图。保持提问不变，只移动障碍物，就能检验这种捷径。图形、视觉位置数、偏好对与评分均为教学设计。</span>
+    </p>
+    <div class="vision-demo">
+      <div>
+        <h3><span lang="en">Would this straight shot hit the obstacle?</span><span lang="zh-CN">球沿虚线直行会碰到障碍物吗？</span></h3>
+        <div class="choices" id="scene-choices" role="group" aria-label="Obstacle position / 障碍物位置">
+          <button type="button" aria-pressed="true"><span lang="en">On the line</span><span lang="zh-CN">放在球路上</span></button>
+          <button type="button" aria-pressed="false"><span lang="en">Move aside</span><span lang="zh-CN">移到一旁</span></button>
+        </div>
+        <svg id="court" viewBox="0 0 400 168" aria-hidden="true">
+          <defs>
+            <pattern id="court-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M20 0H0V20" stroke="#426c7b" opacity=".35" fill="none"/>
+            </pattern>
+          </defs>
+          <rect x="1" y="1" width="398" height="166" rx="10" fill="url(#court-grid)" stroke="#284554"/>
+          <path d="M18 42V18H42M358 18H382V42M18 126V150H42M358 150H382V126" fill="none" stroke="#6c8c9c"/>
+          <path d="M52 100H350" stroke="#4fd8ff" stroke-opacity=".1" stroke-width="20"/>
+          <path d="M52 100H350M321 91L332 100L321 109" fill="none" stroke="#4fd8ff" stroke-width="1.6" stroke-dasharray="6 4"/>
+          <circle cx="50" cy="100" r="10" fill="#e9ecf3"/>
+          <g stroke="#3fe0b8" stroke-width="2" fill="none"><circle cx="350" cy="100" r="17"/><circle cx="350" cy="100" r="8"/></g>
+          <g id="obstacle" transform="translate(206 100)">
+            <circle r="33" stroke="#ffb547" stroke-opacity=".6" stroke-dasharray="3 4" fill="none"/>
+            <circle r="23" fill="#49331b" stroke="#ffb547" stroke-width="2"/>
+            <path d="M-9-9L9 9M-9 9L9-9" stroke="#ffb547" stroke-width="2"/>
+          </g>
+        </svg>
+        <p id="scene-answer" aria-live="polite"></p>
+        <p class="caveat"><span lang="en">The dotted circle adds the ball’s radius to the obstacle’s radius. This test only checks clearance on a straight path.</span><span lang="zh-CN">虚线圆的半径是球与障碍物的半径之和。这里只判断直线通道是否受阻，不预测真实进球率。</span></p>
+        <p id="scene-control" class="countercheck" aria-live="polite"></p>
+      </div>
+      <div class="vision-training">
+        <div class="choices" id="vision-choices" role="group" aria-label="Supervision / 监督方式">
+          <button type="button" aria-pressed="true"><span lang="en">SFT labels</span><span lang="zh-CN">回答监督</span></button>
+          <button type="button" aria-pressed="false"><span lang="en">DPO pairs</span><span lang="zh-CN">偏好对照</span></button>
+          <button type="button" aria-pressed="false"><span lang="en">Verifier</span><span lang="zh-CN">几何校验</span></button>
+        </div>
+        <div class="vision-view">
+          <h3><span lang="en">Align the answer after image expansion</span><span lang="zh-CN">先展开图像占位，再对齐回答标签</span></h3>
+          <div class="token-strip" aria-hidden="true"><span>V1</span><span>V2</span><span>V3</span><span>V4</span><span>Q</span><span>A</span><b id="vision-target"></b><b>EOS</b></div>
+          <p><span lang="en">One image placeholder expands to four visual positions here. Mask those positions, the question Q and the assistant marker A. Apply cross-entropy only to the answer and EOS. After the causal shift, the logits at A must predict the first answer token.</span><span lang="zh-CN">示例把一个图像占位符展开为四个视觉位置。屏蔽这四个位置、问题 Q 和助手标记 A，只对回答与 EOS 计算交叉熵。因果移位后，A 位置的输出应预测回答首词。</span></p>
+          <p><span lang="en">Batch by expanded length. Assert visual counts and image order match the encoder output, then decode the supervised tokens after truncation.</span><span lang="zh-CN">按展开后的序列长度组批，检查视觉位置数量和图片顺序与编码器输出一致。截断后再解码有效标签，确认回答还在。</span></p>
+        </div>
+        <div class="vision-view" hidden>
+          <h3><span lang="en">Compare answers on the very same image</span><span lang="zh-CN">同一张图上的两个回答，哪个更可信？</span></h3>
+          <p id="vision-pair" class="case-readout"></p>
+          <p><span lang="en">For a preference experiment, keep the image and question fixed within each pair. DPO uses the margin between the two answers’ log probabilities relative to a fixed reference policy.</span><span lang="zh-CN">做偏好实验时，每对样本共享图片和问题。分别计算两个回答相对冻结参考策略的对数概率增量，DPO 损失鼓励优选回答的增量高于另一个回答。</span></p>
+          <p><span lang="en">Key reference scores by image content, crop, template and model version as well as text. Reusing scores across layouts would corrupt the comparison.</span><span lang="zh-CN">参考分数的缓存键要覆盖图像内容、裁切方式、模板、回答和模型版本。只按文本命中，会把另一张图的分数带进来。</span></p>
+        </div>
+        <div class="vision-view" hidden>
+          <h3><span lang="en">Turn geometry into an independent check</span><span lang="zh-CN">让几何关系提供独立的校验信号</span></h3>
+          <p id="vision-check" class="case-readout"></p>
+          <p><span lang="en">Use the shortest distance from the obstacle center to the shot segment. A hit occurs at or below the sum of the radii. Award one point for a matching binary answer and zero otherwise.</span><span lang="zh-CN">计算障碍物中心到击球线段的最短距离。距离不超过两者半径之和就会相撞。回答与判断一致记 1 分，否则记 0 分。</span></p>
+          <p><span lang="en">Only the evaluator reads the coordinates. Keep malformed answers in the denominator. If the same rule supplies training rewards, reserve separate layouts for evaluation.</span><span lang="zh-CN">坐标只给校验器。无法解析的回答仍计入分母。若同一规则也用于训练奖励，评测要另留独立布局。</span></p>
+        </div>
+      </div>
+    </div>
+    <details class="protocol example-math">
+      <summary><span lang="en">From an image and question to the loss</span><span lang="zh-CN">把图像和问题写进损失函数</span></summary>
+      <p><span lang="en">Let x contain the processed image and question. Sum the log probabilities of answer tokens, including the stop token, at the positions selected by the response mask.</span><span lang="zh-CN">把处理后的图像和问题共同记作 x。按回答掩码筛选位置，把回答与停止符的对数概率加起来。</span></p>
+      <div class="formula"><span class="tex" data-display="1" data-tex="\ell_\theta(x,y)=\sum_{t\in A}\log \pi_\theta(y_t\mid x,y_{&lt;t})"></span></div>
+      <p><span lang="en">For SFT, minimize the negative sum divided by the number of supervised tokens. For DPO, take Δ(y) as that sequence score minus the reference model’s score on exactly the same input. The preferred and rejected answers share x.</span><span lang="zh-CN">SFT 对上式取负，再按参与监督的 token 总数归一化。DPO 令 Δ(y) 等于这个序列分数减去参考模型对完全相同输入的分数，两个候选回答都用同一个 x。</span></p>
+      <div class="formula"><span class="tex" data-display="1" data-tex="L_\mathrm{DPO}=-\log \sigma\!\left(\beta[\Delta(y^+)-\Delta(y^-)]\right)"></span></div>
+      <p><span lang="en">Log the image hash and answer spans for both candidates. A stale crop or an image mismatch changes x and invalidates the intended comparison.</span><span lang="zh-CN">两条分支都要记录图像摘要与回答区间。若一侧误用了旧裁切结果，条件 x 就变了，偏好比较也就失去了原本的含义。</span></p>
+    </details>
+    <div class="accept">
+      <b><span lang="en">Check</span><span lang="zh-CN">验收</span></b>
+      <span lang="en">Split by layout, keeping related frames together. Hold the wording fixed, move the obstacle and score a pair only when both answers are correct. Compare the base model, SFT and a text-only control.</span>
+      <span lang="zh-CN">按场地布局划分训练集与评测集，同一场次的相邻帧放在同一侧。固定提问、只移动障碍物，两张图都答对才算一对通过。对照基础模型、微调模型和纯文本输入。</span>
+      <a href="#sft-loss"><span lang="en">Audit label shifts</span><span lang="zh-CN">检查标签移位</span> ↑</a>
+    </div>
+    <div class="related">
+      <a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/training-101.html#multimodal"><span lang="en">Upstream · Multimodal pre-training and mid-training</span><span lang="zh-CN">向前追溯 · 多模态预训练与中训练</span> ↗</a>
+      <a href="#robotics"><span lang="en">From answers to actions</span><span lang="zh-CN">从回答到动作</span> ↓</a>
+    </div>
+  </div>
+</section>
+
+<section id="robotics" class="work">
+  <div class="wrap">
+    <p class="eyebrow"><span class="num">03</span> Real Robotics <span lang="en">· Embodied post-training</span><span lang="zh-CN">· 具身后训练</span></p>
+    <h2><span lang="en">The plug jams. <em>Who made the correction?</em></span><span lang="zh-CN">插接卡住了，<em>纠正动作是谁做的？</em></span></h2>
+    <p class="work-intro">
+      <span lang="en">I worked on real-robot post-training for contact tasks and cloth folding. For insertion, I used a learned action prior with online residual corrections. For failed folds, I collected recovery trajectories for on-policy distillation. The shared framework separates collection, replay, learning and evaluation.</span>
+      <span lang="zh-CN">我负责接触操作与双臂叠衣的真机后训练。插接任务从离线动作先验出发，在线学习残差修正。叠衣任务则补采翻折失败后的恢复轨迹，在当前策略访问的状态上做蒸馏（OPD）。我在统一框架中把采样、回放、学习和评测拆成独立接口。</span>
+    </p>
+    <p class="case-scope">
+      <span lang="en">Design exercise · Explore possible objectives and controlled comparisons for these tasks. The choices below describe test designs, without reporting hardware scores.</span>
+      <span lang="zh-CN">场景推演 · 下方按不同状态拆解可选损失、数据处理与对照试验。具体配方用于说明设计，不报告真机成绩。</span>
+    </p>
+    <div class="choices" id="correction-choices" role="group" aria-label="Learning scenario / 学习场景">
+      <button type="button" aria-pressed="false"><span lang="en">Demonstration</span><span lang="zh-CN">离线示范</span></button>
+      <button type="button" aria-pressed="false"><span lang="en">Contact</span><span lang="zh-CN">在线接触</span></button>
+      <button type="button" aria-pressed="true"><span lang="en">Takeover</span><span lang="zh-CN">人工接管</span></button>
+      <button type="button" aria-pressed="false"><span lang="en">Failed fold</span><span lang="zh-CN">叠衣恢复</span></button>
+    </div>
+    <div class="correction-view" aria-live="polite">
+      <h3 id="correction-title"></h3>
+      <p id="correction-question"></p>
+      <dl>
+        <div><dt><span lang="en">Sample and target</span><span lang="zh-CN">样本与监督目标</span></dt><dd id="correction-loss"></dd></div>
+        <div><dt><span lang="en">System behavior</span><span lang="zh-CN">系统实现</span></dt><dd id="correction-runtime"></dd></div>
+        <div><dt><span lang="en">Controlled comparison</span><span lang="zh-CN">验收对照</span></dt><dd id="correction-check"></dd></div>
+      </dl>
+    </div>
+    <details class="protocol example-math">
+      <summary><span lang="en">Why the takeover flag and terminal flag must stay separate</span><span lang="zh-CN">为什么接管标记和终止标记要分开？</span></summary>
+      <p><span lang="en">In a simplified temporal-difference update, a critic scores the issued action a. The target uses the reward, an interval-dependent discount and the estimated next-state value. Only a true terminal sets d to one.</span><span lang="zh-CN">在一个简化的时序差分更新里，价值网络评估实际下发的动作 a。目标取决于奖励、实际执行间隔对应的折扣和下一状态价值。只有真正终止时，d 才为 1。</span></p>
+      <div class="formula"><span class="tex" data-display="1" data-tex="y_t=r_t+(1-d_t)\gamma(\Delta t)\,\bar V(s_{t+1})"></span></div>
+      <div class="formula"><span class="tex" data-display="1" data-tex="L_Q=\mathbb{E}\left[(Q(s_t,a_t)-y_t)^2\right]"></span></div>
+      <p><span lang="en">Suppose a takeover carries no immediate reward, the interval discount is 0.9 and the next-state value is 0.8. A valid continuing transition has target 0.72. Calling it terminal makes the target zero. Store the source separately and exclude transitions missing the next observation.</span><span lang="zh-CN">例如接管当步奖励为 0，区间折扣为 0.9，下一状态价值估计为 0.8。若回合继续，这条转移的目标是 0.72。误标为终止会把它变成 0。动作来源应单独记录，若缺失下一条观察，应剔除这条不完整转移。</span></p>
+    </details>
+    <div class="related">
+      <a href="https://yunhe12x.github.io/training-systems-fieldnotes/systems/training-101.html#embodied"><span lang="en">Upstream · Embodied pre-training and mid-training</span><span lang="zh-CN">向前追溯 · 具身预训练与中训练</span> ↗</a>
+      <a href="#fleet"><span lang="en">Measured simulation results</span><span lang="zh-CN">查看仿真实测</span> ↓</a>
+    </div>
+    <h3 id="episode" class="episode-heading"><span lang="en">A policy ships mid-episode. What runs next?</span><span lang="zh-CN">回合中途发布新策略，机器人用哪版？</span></h3>
+    <p class="work-intro">
+      <span lang="en">In my asynchronous training setup the robot handles execution and human takeover, the inference worker loads the policy, and the learner manages replay and publication. A new checkpoint can appear between two calls in the same episode.</span>
+      <span lang="zh-CN">我把异步训练拆到三个执行端。机器人负责执行和人工接管，推理端加载模型，学习端管理回放与发布。同一回合的两次请求之间，学习端就可能发布新权重。</span>
+    </p>
+    <div class="episode-lab">
+      <div class="episode-test">
+        <div class="choices" id="version-choices" role="group" aria-label="Policy loading / 加载策略">
+          <button type="button" aria-pressed="true"><span lang="en">Pin each episode</span><span lang="zh-CN">回合内锁定</span></button>
+          <button type="button" aria-pressed="false"><span lang="en">Reload every call</span><span lang="zh-CN">每次请求都重载</span></button>
+        </div>
+        <table class="episode-table">
+          <caption><span lang="en">Policy version by inference call</span><span lang="zh-CN">各次推理调用对应的策略版本</span></caption>
+          <thead><tr><th scope="col"><span lang="en">Call</span><span lang="zh-CN">请求</span></th>
+            <th scope="col"><span lang="en">Start A</span><span lang="zh-CN">A 开始</span></th>
+            <th scope="col"><span lang="en">Mid A</span><span lang="zh-CN">A 中途</span></th>
+            <th scope="col"><span lang="en">Start B</span><span lang="zh-CN">B 开始</span></th>
+          </tr></thead>
+          <tbody>
+            <tr><th scope="row"><span lang="en">Released</span><span lang="zh-CN">已发布</span></th><td>v0</td><td class="released">v1</td><td class="released">v1</td></tr>
+            <tr><th scope="row"><span lang="en">Loaded</span><span lang="zh-CN">已加载</span></th><td>v0</td><td id="loaded-version">v0</td><td>v1</td></tr>
+          </tbody>
+        </table>
+        <p id="version-status" aria-live="polite"></p>
+        <p class="caveat">
+          <span lang="en">Reconstruction of a policy-loading test with a mock predictor. Per-call reload is a hypothetical comparison. Neither mode measures robot task success.</span>
+          <span lang="zh-CN">这里用模拟预测器重现版本加载测试。逐次重载是为对照构造的情形。两种模式都不测量真机任务成功率。</span>
         </p>
       </div>
-      <div class="rv">
-        <div class="frame-bar">
-          <span class="label"><span lang="en">Trailer · 1:56</span><span lang="zh-CN">预告片 · 1:56</span></span>
-          <div class="seg" role="group" aria-label="Trailer language">
-            <button data-trailer="en" aria-pressed="true">English</button>
-            <button data-trailer="zh" aria-pressed="false">中文</button>
+      <div class="execution">
+        <h3><span lang="en">Which commands belong in replay?</span><span lang="zh-CN">回放该存哪些动作？</span></h3>
+        <p><span lang="en">An action chunk can be interrupted by replanning or human takeover. Logging the full prediction would train on commands the controller never received.</span><span lang="zh-CN">动作块会被重规划或人工接管打断。如果把整段预测都记入回放，模型就会把未下发的动作当成实际经验。</span></p>
+        <div class="intervals" aria-hidden="true">
+          <div><span lang="en">Proposed chunk</span><span lang="zh-CN">模型预测的整段动作</span></div>
+          <div><span lang="en">Issued</span><span lang="zh-CN">实际下发</span></div>
+          <div><span lang="en">Takeover</span><span lang="zh-CN">人工接管</span></div>
+          <div><span lang="en">Replan</span><span lang="zh-CN">重规划</span></div>
+        </div>
+        <p class="caveat"><span lang="en">Illustrative intervals · no measured durations</span><span lang="zh-CN">区间示意 · 长度不代表实测时间</span></p>
+        <p><span lang="en">I record the targets actually issued, the active interval and the takeover flag. Measured joint feedback stays separate. During replay I can distinguish the policy from the operator.</span><span lang="zh-CN">我记录实际下发的目标、应用区间与接管标记，另存关节反馈。复查回放时，可以分辨哪些命令由策略产生，哪些来自操作员。</span></p>
+      </div>
+    </div>
+    <div class="accept">
+      <b><span lang="en">Check</span><span lang="zh-CN">验收</span></b>
+      <span lang="en">At a new episode, check that the release descriptor matches the loaded checkpoint. Test publication and replay with isolated fixtures before evaluating task success separately.</span>
+      <span lang="zh-CN">新回合开始时，核对发布记录与实际加载的权重版本。先用隔离样本验证发布、回放和加载，再独立评测任务成功率。</span>
+      <a href="#fleet"><span lang="en">Measure time to target</span><span lang="zh-CN">测量达标时间</span> ↓</a>
+    </div>
+    <aside id="vla" class="vla-bridge">
+      <div>
+        <p class="eyebrow"><span lang="en">Midea · VLA inference</span><span lang="zh-CN">美的 · VLA 推理</span></p>
+        <h3><span lang="en">Same policy version. Why did the action drift?</span><span lang="zh-CN">策略版本没变，动作为什么还会漂移？</span></h3>
+        <p><span lang="en">At Midea I accelerated VLA inference by 3× over native inference with <code>torch.compile</code> disabled. Directly enabling compilation produced a numerical shift.</span><span lang="zh-CN">在美的，我负责 VLA 推理加速，相比未开启 <code>torch.compile</code> 的原生推理达到了 3× 加速。直接开启编译时，观察到了精度偏移。</span></p>
+        <p><span lang="en">To separate a change in model output from a timing issue, replay identical observations and noise with fixed weights. Compare eager and compiled actions before dispatch, then check which commands reached the controller and when.</span><span lang="zh-CN">要区分模型输出偏移与执行时序变化，可以固定权重、观测和噪声，先比较 eager 与编译路径下发前的动作，再查控制器实际收到的命令和时间戳。</span></p>
+      </div>
+      <a class="btn" href="https://yunhe12x.github.io/haokun12x.github.io/systems/inference/vla.html"><span lang="en">Follow the profiler trace</span><span lang="zh-CN">查看推理剖析案例</span> ↗</a>
+    </aside>
+  </div>
+</section>
+
+<section id="fleet" class="work">
+  <div class="wrap">
+    <p class="eyebrow"><span class="num">04</span><span lang="en">Fleet scaling · Simulation</span><span lang="zh-CN">机队扩展 · 仿真实验</span></p>
+    <h2><span lang="en">More actors, <em>faster learning?</em></span><span lang="zh-CN">采样更快，<em>就能更早达标吗？</em></span></h2>
+    <p class="work-intro">
+      <span lang="en">On one RTX 5090 I ran 1, 4 and 16 pairs of simulated Franka arms inserting USB plugs. Each uses a frozen policy and a calibrated controller. Terminal success trains a shared visual residual head. I timed both the collection of 64 trials with updates and the first checkpoint to pass evaluation.</span><span lang="zh-CN">我在单张 RTX 5090 上并行运行 1、4、16 对仿真 Franka 机械臂做 USB 插入。各组冻结基础策略，使用标定控制器，只用终局成败更新共享视觉残差头。我分别记录完成 64 次试验和更新的耗时，以及第一个通过评测的快照何时产生。</span>
+    </p>
+    <div class="choices" id="fleet-choices" role="group" aria-label="Frozen prior / 冻结先验">
+      <button type="button" aria-pressed="false">ACT</button>
+      <button type="button" aria-pressed="false">WAM</button>
+      <button type="button" aria-pressed="true">π0.5</button>
+    </div>
+    <div class="fleet-comparison" aria-live="polite">
+      <figure class="fleet-plot">
+        <figcaption><span lang="en">Median training time to 75% held-out success</span><span lang="zh-CN">留出成功率首次达到 75% 的训练用时中位数</span></figcaption>
+        <div id="fleet-bars"></div>
+        <div class="caveat"><span lang="en">Three training seeds · 24 of 32 successes · shorter is better</span><span lang="zh-CN">三个训练种子 · 32 次留出评测中至少成功 24 次 · 越短越好</span></div>
+      </figure>
+      <div class="fleet-finding">
+        <div class="source"><span lang="en">64-trial speedup · 16 vs 1 pair</span><span lang="zh-CN">64 次试验的加速比 · 16 对相对 1 对</span></div>
+        <strong id="budget-speedup"></strong>
+        <p id="fleet-result"></p>
+      </div>
+    </div>
+    <p id="fleet-decision" class="countercheck" aria-live="polite"></p>
+    <details class="protocol" id="pi05">
+      <summary><span lang="en">π0.5 · Why can a faster fleet reach 24/32 later?</span><span lang="zh-CN">π0.5 反常现象复盘 · 采得更快，为什么反而更晚到 24/32？</span></summary>
+      <div class="pi05-intro">
+        <p><span lang="en">All three seeds finished the 64 trials sooner with 16 pairs than with 4. Two reached 24/32 later. The 4.2× speedup uses <strong>one pair</strong> as the baseline. The 4.4 s delay compares <strong>two medians</strong> (26.9 − 22.5). Neither number measures a startup penalty.</span><span lang="zh-CN">三个种子中，16 对都比 4 对更早跑完 64 条，但其中两个种子更晚达到 24/32。图中的 4.2× 用<strong>单对机队</strong>作基准。晚到的 4.4 秒是<strong>两组中位数之差</strong>（26.9 − 22.5）。这两个数都不能直接用来估计启动开销。</span></p>
+        <p><span lang="en">There is one hard constraint on those two seeds. <strong>Four pairs must have passed by trial 48.</strong> If they had first passed at 64, the 16-pair run would already have finished, including its own passing snapshot.</span><span lang="zh-CN">有一点能从结果直接推出。在这两个反转种子里，<strong>4 对最迟在第 48 条就已过线</strong>。假如 4 对要等到第 64 条，16 对那时已经跑完全程，连它自己的达标快照也早就产生了。</span></p>
+      </div>
+
+      <div class="pi05-part">
+        <h3><span lang="en">What changes when four pairs become sixteen?</span><span lang="zh-CN">从 4 对扩到 16 对，哪些工作真的减少了？</span></h3>
+        <div class="pi05-columns">
+          <div>
+            <p><span lang="en">Every round collects 16 trials. At 30 Hz the prior acts for the first eight control steps, with a new chunk every eight steps. Each rollout batch therefore requests one chunk. The π0.5 worker splits that request into groups of at most two images.</span><span lang="zh-CN">每轮都采 16 条。控制频率为 30 Hz，冻结先验在前 0.28 秒内参与 8 个控制步，每 8 步才重新预测一次。所以每批仿真只请求一次动作块。π0.5 在独立进程里每次最多处理两张图。</span></p>
+            <div class="pi05-batches">
+              <div><b><span lang="en">4 pairs</span><span lang="zh-CN">4 对</span></b><span class="pi05-strips" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>4 × 2 = 8</span></div>
+              <div><b><span lang="en">16 pairs</span><span lang="zh-CN">16 对</span></b><span class="pi05-strips" aria-hidden="true"><i></i></span><span>1 × 8 = 8</span></div>
+            </div>
+            <p class="pi05-caption"><span lang="en">Per round · worker requests × two-image calls per request</span><span lang="zh-CN">每轮请求次数 × 单次请求内的双图推理次数</span></p>
+            <p><span lang="en">The larger fleet saves three simulator batches and three process round trips. Both still run eight two-image predictions. A batch also waits for its last active trial. ACT and WAM run in-process. This explains a limit on scaling, but cannot account for a slower first pass on its own.</span><span lang="zh-CN">16 对少跑 3 批仿真、少做 3 次进程往返，双图推理总数却仍是 8 次。每批还要等最后一条轨迹结束。ACT 和 WAM 在进程内推理，执行路径不同。这能解释 π0.5 的加速为何受限，单凭它还解释不了首达变慢。</span></p>
+          </div>
+          <div>
+            <h4><span lang="en">Where did the 5.1 s go?</span><span lang="zh-CN">首轮的 5.1 秒花在哪里？</span></h4>
+            <p><span lang="en">In the two reversals, later collection took about 4 s per round with 16 pairs and 10–11 s with 4. The 16-pair update and snapshot took about 5.1 s in round one and 0.05 s later. The timer starts after collection synchronizes. It includes fitting the residual head, saving its weights and waiting for the GPU.</span><span lang="zh-CN">在两个反转种子里，后续每轮采集用时约为 4 秒（16 对）和 10–11 秒（4 对）。16 对的更新与快照首轮约 5.1 秒，随后约 0.05 秒。这段计时从采集同步完成后才开始，覆盖残差头训练、权重写盘和 GPU 同步。</span></p>
+            <p><span lang="en">The 5.05 s difference compares rounds <strong>within 16 pairs</strong>. We still need the first collection and update times for both fleets. If all other costs matched, one more common round would save 6–7 s in collection, enough to offset even a 5.05 s head start for four pairs.</span><span lang="zh-CN">5.05 秒是<strong>16 对内部</strong>的首轮与后续差值。要知道 16 对起步落后多少，还缺两组首轮采集和更新的配对差。若其余成本相同，即使 4 对首轮领先 5.05 秒，双方再各跑一轮，16 对光靠采集就能追回约 6–7 秒。</span></p>
           </div>
         </div>
-        <div class="frame">
-          <video id="trailer-video" controls playsinline preload="metadata" poster="media/promo_poster.jpg">
-            <source src="media/promo_en.mp4" type="video/mp4">
-          </video>
+      </div>
+
+      <div class="pi05-part">
+        <h3><span lang="en">One held-out case can cost a full round</span><span lang="zh-CN">留出集少成功一例，为什么可能多等一整轮？</span></h3>
+        <p><span lang="en">The learner saves a snapshot every 16 trials. Each is scored offline on the same 32 resets for that seed, using 16 evaluation pairs. Moving from 23/32 to 24/32 changes the score by 3.125 percentage points. A near miss at trial 32 postpones the next chance to trial 48. Training still runs to 64.</span><span lang="zh-CN">每采 16 条保存一次快照。评测固定使用 16 对机队，在同种子的 32 个留出复位上逐次离线打分。23/32 与 24/32 只差 3.125 个百分点。第 32 条差一例没过，最早要等到第 48 条才有下一次机会。训练仍会跑完 64 条。</span></p>
+        <figure class="pi05-demo">
+          <figcaption><span lang="en">Worked example · constructed scores and timing assumptions</span><span lang="zh-CN">交互推演 · 成功数和首轮时差均为假设，非实测轨迹</span></figcaption>
+          <div class="pi05-controls">
+            <div>
+              <div class="pi05-label"><span lang="en">First passing score</span><span lang="zh-CN">首次达标门槛</span></div>
+              <div class="choices" id="pass-choices" role="group" aria-label="First passing score / 首达门槛">
+                <button type="button" aria-pressed="false">23/32</button>
+                <button type="button" aria-pressed="true">24/32</button>
+                <button type="button" aria-pressed="false">25/32</button>
+              </div>
+            </div>
+            <label for="first-gap"><span lang="en">First snapshot delay for 16 pairs</span><span lang="zh-CN">16 对首个快照落后时间</span> <output id="gap-label" for="first-gap"></output>
+              <input id="first-gap" type="range" min="0" max="10" step="0.05" value="5">
+            </label>
+          </div>
+          <div class="pi05-table" id="pass-table"></div>
+          <p class="pi05-caption"><span lang="en">Cells show successes out of 32 and seconds since the first four-pair snapshot. Highlighted cells mark the first pass. Later rounds take 10.55 s vs 4.05 s, assuming 10.5 s vs 4 s collection, a 0.05 s update for each and no other delays.</span><span lang="zh-CN">格内是 32 例中的成功数和相对秒数，以 4 对首个快照为零点。高亮表示首次达标。假设后续采集分别用 10.5 和 4 秒，更新各用 0.05 秒，忽略其他间隔，每轮共 10.55 和 4.05 秒。</span></p>
+          <div class="pi05-readings" aria-live="polite">
+            <div><span lang="en">First pass · 16 vs 4</span><span lang="zh-CN">首次达标 · 16 对相对 4 对</span><strong id="pass-gap"></strong></div>
+            <div><span lang="en">All 64 trials · 16 vs 4</span><span lang="zh-CN">跑完 64 条 · 16 对相对 4 对</span><strong id="budget-gap"></strong></div>
+          </div>
+          <div class="pi05-sum">
+            <span><span lang="en">Gap at equal trials + time to cross = first-pass gap</span><span lang="zh-CN">同条数用时差 + 等待过线的时间 = 首达用时差</span></span>
+            <output id="pass-sum"></output>
+          </div>
+          <p id="pass-reason"></p>
+        </figure>
+        <p><span lang="en">Try 23/32, then 24/32. No weights, scores or timestamps change. Only the checkpoint selected by the threshold changes. In the original runs the summary gives no per-seed crossing rounds, so this mechanism remains testable.</span><span lang="zh-CN">先选 23/32，再选 24/32。权重、成功数和时间戳全部不动，门槛却会选中不同的快照。原实验汇总没有逐种子的首达轮次，这个机制还需用记录验证。</span></p>
+      </div>
+
+      <div class="pi05-part">
+        <h3><span lang="en">How could the policies diverge with paired seeds?</span><span lang="zh-CN">复位和随机数都对齐了，为什么策略还可能分开？</span></h3>
+        <p><span lang="en">The π0.5 worker reuses the same noise at control step zero. It also encodes each measured joint angle into one of 256 bins in the prompt. A small change after reset could cross a bin boundary and change an input token. To test this hypothesis, compare the measured angles, token IDs, camera frames and first action chunks case by case.</span><span lang="zh-CN">本配置下，π0.5 只在控制步 0 生成动作块，各批使用相同的生成噪声。它还要把实测关节角分到 256 个区间，再写进提示词。若复位后的读数恰好跨过分箱边界，微小偏差就可能改变输入 token。要验证这条假设，需逐例对照实测角度、token、相机帧和首个动作块。</span></p>
+        <div class="pi05-columns">
+          <p><span lang="en">The frozen prior hands off to a calibrated controller. At 1.6 s the head chooses 0 or ±1.4 mm from image contours and joint angles. The first 16 trials use preassigned actions. Compare those cases first. Differences in which trials reach the decision point, or whether they succeed, can change the replay buffer even with identical scheduled actions.</span><span lang="zh-CN">冻结先验把控制权交给标定控制器。到 1.6 秒，残差头根据图像轮廓和关节角，从 0 和 ±1.4 mm 中选一个修正量。首轮 16 条使用预排动作，最适合逐例比对。即使计划动作相同，到达决策点的有效样本或终局成败有差别，回放数据就会变。</span></p>
+          <p><span lang="en">Only active decisions enter replay. With no successes or no failures so far, the learner skips all 96 steps. Otherwise each step resamples 32 successes and 32 failures. One rare success can fill all 32 positive slots. Later greedy choices can amplify small differences. Check the first divergent case, the cumulative class counts and actual steps before blaming the prior.</span><span lang="zh-CN">只有决策时仍有效的样本进入回放。累计样本缺任一类，整轮 96 步更新都会跳过。有两类时，每步各重采 32 个正负样本。若只有一个成功样本，它会填满全部 32 个正样本位置。后续贪心选动作可能放大差异。要先查首个分歧样本、累计正负例和实际更新步数。</span></p>
         </div>
       </div>
-    </div>
+
+      <div class="pi05-part">
+        <h3><span lang="en">Does warm-up explain the reversal?</span><span lang="zh-CN">预热复验能解释多少？</span></h3>
+        <p><span lang="en">The follow-up used two new seeds. A zero-correction rollout and a disposable optimizer step ran before timing. The samples, temporary model and optimizer were discarded. Switch between two clocks for these same runs.</span><span lang="zh-CN">复验换了两个新种子。计时前先做一批零修正仿真和一次临时优化器更新，随后丢弃预热样本、临时模型和优化器。下面只切换同一批复验的计时起点。</span></p>
+        <div class="choices" id="clock-choices" role="group" aria-label="π0.5 follow-up timer / 复验计时口径">
+          <button type="button" aria-pressed="true"><span lang="en">After warm-up</span><span lang="zh-CN">预热后起算</span></button>
+          <button type="button" aria-pressed="false"><span lang="en">Include warm-up</span><span lang="zh-CN">计入预热</span></button>
+        </div>
+        <p id="clock-result" class="case-readout" aria-live="polite"></p>
+        <p id="clock-difference"></p>
+        <p><span lang="en">Both clocks favor 16 pairs in the follow-up. Dropping warm-up from the clock alone cannot explain the change of order across studies. The initial seeds were 241, 397 and 617. The new seeds were 733 and 911, with different held-out resets too.</span><span lang="zh-CN">复验两种口径下都是 16 对更早达标。仅从计时里减去预热，解释不了两次实验的排序变化。主试验用 241、397、617，复验用 733、911，连留出场景也跟着换了。</span></p>
+        <h4><span lang="en">The decisive comparison</span><span lang="zh-CN">下一次复验如何区分原因</span></h4>
+        <p><span lang="en">For each original seed, repeat both fleet sizes in fresh processes with and without warm-up, alternating run order. At the first passing checkpoint for four pairs, compare elapsed times at that same trial count. Then measure how much earlier or later the 16-pair run first passed relative to its own checkpoint there.</span><span lang="zh-CN">逐个原种子复跑 4 对和 16 对，每种规模都用新进程分别跑预热与未预热两组，交替执行顺序。以 4 对首次达标的条数为基准，先比双方生成同一条数快照的用时，再量 16 对自己的首达快照比该快照早或晚多少。</span></p>
+        <p class="pi05-rule"><span lang="en">If 16 pairs are already ahead at equal trial count but pass later, the extra rounds must have erased the lead. If the passing rounds match, time first collection, fitting, save and synchronization separately. Warm up the simulator and inference worker alone, then the learner alone. Recheck at 23/32 and 25/32 to see if the ordering depends on one held-out case.</span><span lang="zh-CN">若同条数时 16 对已经领先，最终却晚达标，必然是额外轮次抵消了领先。若首达轮次相同，就要把首轮采集、拟合、存盘和同步分开计时，再分别单独预热仿真与推理、单独预热学习器。最后用 23/32 和 25/32 复算，检查结论是否只在一个门槛成立。</span></p>
+      </div>
+    </details>
+    <div class="related"><span lang="en">Simulation only · hardware success remains unmeasured in this study.</span><span lang="zh-CN">本实验只测仿真，真机成功率需另行验证。</span><a id="fleet-csv" download="franka-fleet-summary.csv"><span lang="en">Download summary</span><span lang="zh-CN">下载汇总数据</span> ↓ CSV</a></div>
   </div>
 </section>
 
-<!-- ============================================================ FILMS -->
-<section id="films">
+<section id="guide" class="work">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">01</span><span lang="en">The films</span><span lang="zh-CN">完整影片</span></p>
-    <h2 class="rv"><span lang="en">Two films, <em>one map.</em></span><span lang="zh-CN">两部影片，<em>一张地图</em></span></h2>
-    <p class="lead rv">
-      <span lang="en">Twenty-four chapters in six parts, with the equations on screen and the reasoning in the narration. The Chinese cut has no voice-over; its Chinese captions are on by default. Switch subtitles between English and Chinese at any time.</span>
-      <span lang="zh-CN">六个部分、二十四个章节：屏幕上是公式，字幕里是推理。中文版不配音，默认显示中文字幕；字幕可随时在中英文之间切换。</span>
-    </p>
-    <div class="frame-bar rv">
-      <span class="label" id="film-label">Deep dive</span>
-      <div class="seg" role="group" aria-label="Film language">
-        <button data-film="en" aria-pressed="true">English</button>
-        <button data-film="zh" aria-pressed="false">中文</button>
-      </div>
+    <p class="eyebrow"><span class="num">05</span> Post-Training 101</p>
+    <h2><span lang="en">LLM post-training <em>field guide</em></span><span lang="zh-CN">语言模型后训练<em>工程手册</em></span></h2>
+    <p class="work-intro"><span lang="en">Design exercise · You turn on asynchronous GRPO. Steps get faster, yet long problems score worse. Did the filter remove long responses, did their training weights change, or do the sampler and trainer disagree about probabilities? Follow one group from tokens to a controlled rerun. Framework review dated 10 October 2026.</span><span lang="zh-CN">工程推演 · 给 GRPO 打开异步采样后，单步变快了，长题得分却下降了。长回答是被过滤掉了，还是进入训练后的权重变小了？也可能是训推两端算出的概率不同。下面沿同一组回答，从公式、队列和源码查到复验。框架调研截至 2026 年 10 月 10 日。</span></p>
+    <div class="guide-index">
+      <a href="#equation"><span lang="en">Which tokens get a gradient?</span><span lang="zh-CN">谁得到了梯度？</span></a>
+      <a href="#stack"><span lang="en">Where did a response disappear?</span><span lang="zh-CN">在哪一层丢了回答？</span></a>
+      <a href="#arithmetic"><span lang="en">What does overlap save?</span><span lang="zh-CN">重叠执行能省多少时间？</span></a>
+      <a href="#loop"><span lang="en">Which probability belongs here?</span><span lang="zh-CN">该用哪一路概率？</span></a>
+      <a href="#differ"><span lang="en">Why do logprobs disagree?</span><span lang="zh-CN">同版权重为何算出不同概率？</span></a>
+      <a href="#landscape"><span lang="en">Which runtime fits the test?</span><span lang="zh-CN">用什么框架做对照？</span></a>
+      <a href="#anatomy"><span lang="en">Where would the code change?</span><span lang="zh-CN">改一处目标，要动几层源码？</span></a>
+      <a href="#compose"><span lang="en">What justifies a rollout?</span><span lang="zh-CN">新方案怎样才值得上线？</span></a>
+      <a href="#films"><span lang="en">Watch the 24 chapters</span><span lang="zh-CN">观看双语影片 · 24 章</span></a>
     </div>
-    <div class="theater rv">
-      <div class="frame">
-        <video id="film-video" controls playsinline preload="metadata" poster="media/full_poster_en.jpg" crossorigin="anonymous"></video>
-      </div>
-      <div class="chapters" id="chapters">
-        <div class="head"><span lang="en">Chapters</span><span lang="zh-CN">章节</span></div>
-      </div>
-    </div>
-    <div class="downloads rv">
-      <a class="btn" id="dl-film" href="media/full_en.mp4" download><span lang="en">Download MP4</span><span lang="zh-CN">下载 MP4</span></a>
-      <a class="btn" id="dl-srt-en" href="media/full_en.en.srt" download><span lang="en">Subtitles · EN</span><span lang="zh-CN">字幕 · 英文</span></a>
-      <a class="btn" id="dl-srt-zh" href="media/full_en.zh.srt" download><span lang="en">Subtitles · 中文</span><span lang="zh-CN">字幕 · 中文</span></a>
-      <a class="btn" href="media/script_bilingual.md"><span lang="en">Bilingual script</span><span lang="zh-CN">中英对照解说稿</span></a>
-    </div>
-
-    <div class="transcript rv">
-      <div class="frame-bar">
-        <span class="label"><span lang="en">Read along · full narration</span><span lang="zh-CN">逐章阅读 · 完整解说词</span></span>
-        <div class="seg" role="group" aria-label="Transcript mode">
-          <button data-tmode="one" aria-pressed="true"><span lang="en">Current language</span><span lang="zh-CN">当前语言</span></button>
-          <button data-tmode="both" aria-pressed="false"><span lang="en">Side by side</span><span lang="zh-CN">中英对照</span></button>
-        </div>
-      </div>
-      <div id="transcript"></div>
-    </div>
+    <div class="related"><span lang="en">Related system</span><span lang="zh-CN">相关工程</span><a href="https://yunhe12x.github.io/training-systems-fieldnotes/"><span lang="en">Pre-training and mid-training infrastructure</span><span lang="zh-CN">预训练与中训练基础设施</span> ↗</a></div>
   </div>
 </section>
+
 
 <!-- ============================================================ EQUATION -->
 <section id="equation">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">02</span><span lang="en">Part 1 · One equation</span><span lang="zh-CN">第一部分 · 一个公式</span></p>
-    <h2 class="rv"><span lang="en">One gradient behind <em>every method.</em></span><span lang="zh-CN">一个梯度，<em>统一所有方法</em></span></h2>
+    <p class="eyebrow rv"><span class="num">01</span><span lang="en">Part 1 · One equation</span><span lang="zh-CN">第一部分 · 一个公式</span></p>
+    <h2 class="rv"><span lang="en">Which tokens <em>move the policy?</em></span><span lang="zh-CN">哪些 token <em>贡献了梯度？</em></span></h2>
     <p class="lead rv">
-      <span lang="en">Sample a prompt <i>x</i> and a response <i>y</i> from some distribution <b style="color:var(--cyan)">μ</b>, then push up the log-probability of each token, weighted by <b style="color:var(--amber)">ψ</b>. Methods differ in only two places.</span>
-      <span lang="zh-CN">从某个分布 <b style="color:var(--cyan)">μ</b> 中取出提示 <i>x</i> 与回答 <i>y</i>，再提高每个 token 的对数概率，并用 <b style="color:var(--amber)">ψ</b> 加权。不同方法只在两处不同。</span>
+      <span lang="en">Sample a prompt <i>x</i> and a response <i>y</i> from <b style="color:var(--cyan)">μ</b>. The signed weight <b style="color:var(--amber)">ψ</b> determines each token’s contribution to the policy gradient. This view focuses on the language policy update and leaves auxiliary losses and critic updates aside.</span>
+      <span lang="zh-CN">从分布 <b style="color:var(--cyan)">μ</b> 中取出提示 <i>x</i> 与回答 <i>y</i>。带符号的权重 <b style="color:var(--amber)">ψ</b> 决定每个 token 对策略梯度的贡献。这一视角聚焦语言模型的策略更新，辅助损失与价值网络更新另行分析。</span>
     </p>
     <div class="equation rv"><span class="tex" data-display="1" data-tex="\nabla_\theta J=\mathbb{E}_{(x,y)\sim{\color{#4fd8ff}\mu}}\Big[\sum_t {\color{#ffb547}\psi_t}\,\nabla_\theta\log\pi_\theta(y_t\mid x,y_{&lt;t})\Big]"></span></div>
     <div class="methods rv" id="methods" role="group" aria-label="Methods"></div>
     <div class="card method-card rv" id="method-card"></div>
-    <div class="spacer"></div>
-    <div class="grid g2 rv">
-      <div class="card accent-top" style="--c: var(--blue)">
-        <span class="tag"><span lang="en"><span class="nt">μ</span> fixed</span><span lang="zh-CN"><span class="nt">μ</span> 固定</span></span>
-        <h3><span lang="en">→ a trainer problem</span><span lang="zh-CN">→ 训练器问题</span></h3>
-        <p><span lang="en">Load data · compute loss · step the optimizer. SFT, DPO and other offline objectives live here.</span><span lang="zh-CN">读数据 · 算损失 · 走优化器。SFT、DPO 等离线目标都属于这一类。</span></p>
-      </div>
-      <div class="card accent-top" style="--c: var(--coral)">
-        <span class="tag"><span lang="en"><span class="nt">μ</span> = current policy (moving)</span><span lang="zh-CN"><span class="nt">μ</span> = 当前策略（随训练变化）</span></span>
-        <h3><span lang="en">→ a systems problem</span><span lang="zh-CN">→ 系统问题</span></h3>
-        <p><span lang="en">Generation engine · rewards &amp; environments · weight sync · version bookkeeping for which policy produced which token.</span><span lang="zh-CN">生成引擎 · 奖励与环境 · 权重同步 · 记录每个 token 由哪个版本的策略产生。</span></p>
-      </div>
-    </div>
+    <div id="method-audit" class="audit rv" aria-live="polite"></div>
   </div>
 </section>
 
 <!-- ============================================================ STACK -->
 <section id="stack">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">03</span><span lang="en">Part 2 · The stack</span><span lang="zh-CN">第二部分 · 工具栈</span></p>
-    <h2 class="rv"><span lang="en">Six layers, <em>one component per role.</em></span><span lang="zh-CN">六层工具栈，<em>每个角色选一个部件</em></span></h2>
+    <p class="eyebrow rv"><span class="num">02</span><span lang="en">Part 2 · The stack</span><span lang="zh-CN">第二部分 · 工具栈</span></p>
+    <h2 class="rv"><span lang="en">Where did a response <em>disappear?</em></span><span lang="zh-CN">一组回答，<em>在哪一层少了一条？</em></span></h2>
     <p class="lead rv">
-      <span lang="en">A trainer can't replace a rollout loop; an engine never runs backward. Pick one component for each role, then verify the whole path: model ↔ backend ↔ weight sync ↔ engine ↔ trajectory ↔ update. Select a layer.</span>
-      <span lang="zh-CN">训练器替代不了 rollout 循环，推理引擎也从不做反向传播。每个角色只选一个部件，再验证整条路径：模型 ↔ 后端 ↔ 权重同步 ↔ 引擎 ↔ 轨迹 ↔ 更新。点击任意一层查看详情。</span>
+      <span lang="en">Trace a single prompt ID from generation to the optimizer. If all answers reach the queue, compare the admission log with the learner batch. If all answers reach the learner, inspect the mask and denominator. Select each layer to see who owns that evidence.</span><span lang="zh-CN">用同一个提示 ID 追一组回答。若采样端生成齐全，先比队列准入记录与学习器收到的样本 ID。若样本全部到达，再查回答掩码和损失分母。点开各层，看应该在哪个组件取证。</span>
     </p>
     <div class="stack rv">
       <div class="layers" id="layers" role="group" aria-label="Layers"></div>
@@ -215,11 +539,10 @@
 <!-- ============================================================ ARITHMETIC -->
 <section id="arithmetic">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">04</span><span lang="en">Part 2 · The arithmetic</span><span lang="zh-CN">第二部分 · 算术</span></p>
-    <h2 class="rv"><span lang="en">Every layer has <em>its arithmetic.</em></span><span lang="zh-CN">每一层，<em>都有自己的算术</em></span></h2>
+    <p class="eyebrow rv"><span class="num">03</span><span lang="en">Part 2 · The arithmetic</span><span lang="zh-CN">第二部分 · 算术</span></p>
+    <h2 class="rv"><span lang="en">What do you gain by <em>overlapping steps?</em></span><span lang="zh-CN">增加并发，<em>先算显存还是先算时间？</em></span></h2>
     <p class="lead rv">
-      <span lang="en">Before choosing a tool, do the math. Drag the sliders: the defaults reproduce the numbers in the papers and the films.</span>
-      <span lang="zh-CN">选工具之前，先算账。拖动滑块试试：默认值复现了论文与影片中的数字。</span>
+      <span lang="en">A longer batch can fail during training or when exporting weights for inference. Estimate state memory first, then measure both peaks with the same sequence lengths. Use the last calculator to see when faster training leaves the pipeline waiting for generation.</span><span lang="zh-CN">一批长回答可能在训练时溢出，也可能在导出推理权重时溢出。先估算训练状态，再用同一组长度分别测两个阶段的峰值。最后一个计算器可以检验，把训练提速一倍，整条流水线会不会还在等生成。</span>
     </p>
 
     <div class="grid g2">
@@ -261,9 +584,9 @@
 <!-- ============================================================ LOOP -->
 <section id="loop">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">05</span><span lang="en">Part 3 · Offline vs. online</span><span lang="zh-CN">第三部分 · 离线与在线</span></p>
-    <h2 class="rv"><span lang="en">Fixed data is a trainer. <em>Fresh data is a loop.</em></span><span lang="zh-CN">固定数据是训练器，<em>实时数据是闭环</em></span></h2>
-
+    <p class="eyebrow rv"><span class="num">04</span><span lang="en">Part 3 · Offline vs. online</span><span lang="zh-CN">第三部分 · 离线与在线</span></p>
+    <h2 class="rv"><span lang="en">The same token has <em>four probability records.</em></span><span lang="zh-CN">同一个 token，<em>该用哪一路概率？</em></span></h2>
+    <p class="lead rv"><span lang="en">Start with fixed responses to isolate weighting. Then turn on sampling and ask which policy actually generated each response. A probability ratio far from one before the first update deserves an explanation.</span><span lang="zh-CN">先固定回答，确认长短样本的权重。再打开在线采样，追溯每条回答由哪版策略生成。若还没走第一步更新，概率比就偏离了 1，要先弄清分子和分母各自来自哪里。</span></p>
     <div class="sub-h rv"><span class="k">3.1</span><h3><span lang="en">Offline: SFT &amp; DPO</span><span lang="zh-CN">离线：SFT 与 DPO</span></h3></div>
     <div class="split rv">
       <div>
@@ -286,7 +609,7 @@
       <div>
         <div class="formula"><span class="tex" data-display="1" data-tex="J=\mathbb{E}_t\Big[\min\big(\rho_t\hat A_t,\ \mathrm{clip}(\rho_t,1\!-\!\epsilon,1\!+\!\epsilon)\,\hat A_t\big)\Big],\quad \rho_t=\frac{\pi_\theta(a_t\mid h_t)}{\pi_{\text{old}}(a_t\mid h_t)}"></span></div>
         <div class="formula"><span class="tex" data-display="1" data-tex="\text{GRPO: }\hat A_i=\frac{r_i-\mathrm{mean}(r_{1:G})}{\mathrm{std}(r_{1:G})+\delta}\qquad \text{optional: }-\beta\,\mathrm{KL}(\pi_\theta\,\|\,\pi_{\text{ref}})"></span></div>
-        <p class="muted"><span lang="en">PPO learns a critic for the advantage (GAE); GRPO replaces it with group-normalized rewards over G samples of the same prompt.</span><span lang="zh-CN">PPO 用 critic 估计优势（GAE）；GRPO 改用同一提示 G 个样本的组内归一化奖励。</span></p>
+        <p class="muted"><span lang="en">PPO can estimate advantages from a learned critic. In a GRPO variant that centers rewards per prompt, a group [0, 0, 1] has mean ⅓. Lose the successful long answer and both remaining centered rewards become zero. The entire group loses its reward signal.</span><span lang="zh-CN">PPO 可以用价值网络估计优势。以按提示在组内减均值的 GRPO 为例，奖励 [0, 0, 1] 的均值为 ⅓。若丢掉唯一成功的长回答，余下两条的中心化奖励都变成 0，整组失去了来自奖励的学习信号。</span></p>
       </div>
     </div>
     <div class="spacer"></div>
@@ -300,21 +623,21 @@
 <!-- ============================================================ DIFFER -->
 <section id="differ">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">06</span><span lang="en">Part 4 · Where systems really differ</span><span lang="zh-CN">第四部分 · 系统真正的差异</span></p>
-    <h2 class="rv"><span lang="en">Not the algorithm list. <em>Everything around it.</em></span><span lang="zh-CN">差距不在算法列表，<em>而在它周围的一切</em></span></h2>
-    <p class="lead rv"><span lang="en">Scheduling, train–inference consistency, MoE depth, weight transfer and recovery decide the outcome. Find the bottleneck first.</span><span lang="zh-CN">调度、训练推理一致性、MoE 深度、权重传输与恢复能力决定结果。先找到瓶颈。</span></p>
+    <p class="eyebrow rv"><span class="num">05</span><span lang="en">Part 4 · Where systems really differ</span><span lang="zh-CN">第四部分 · 系统真正的差异</span></p>
+    <h2 class="rv"><span lang="en">Same weights. <em>Different probabilities?</em></span><span lang="zh-CN">权重一样，<em>为什么对数概率对不上？</em></span></h2>
+    <p class="lead rv"><span lang="en">Replay a saved batch at a fixed checkpoint. A mismatch already present rules out queue age as the sole explanation. Compare the sampler support and numerical path. If replay agrees, reintroduce queueing and count which responses disappear.</span><span lang="zh-CN">先用同一份权重回放固定批次。若此时概率已经对不上，队列滞后就无法单独解释偏差，先查采样候选集与数值路径。若回放一致，恢复排队，再按回答长度统计留存。</span></p>
 
     <div class="sub-h rv"><span class="k">4.1</span><h3><span lang="en">Step time: published numbers</span><span lang="zh-CN">单步时间：官方公布的数字</span></h3></div>
     <div class="tbl-wrap rv" id="tbl-step"></div>
     <p class="fine rv" style="margin-top:14px"><span lang="en">Official numbers are per-step (≈ 5-step averages) or per-phase, not convergence speed and not end-to-end speedups. Amdahl check: generation 80%, training 20%, train 2× faster → 0.8 + 0.2/2 = 0.90, only 10% saved. Optimize cost-to-target = Σ GPUs × hours per role until the validation target is reached.</span><span lang="zh-CN">官方数字是单步（约 5 步平均）或单阶段的，不代表收敛速度，也不是端到端加速。Amdahl 检验：生成 80%、训练 20%，训练加速 2 倍 → 0.8 + 0.2/2 = 0.90，只节省 10%。要优化的是达标成本 = 各角色 GPU 数 × 小时数之和（直到验证集达标）。</span></p>
 
-    <div class="sub-h rv"><span class="k">4.2</span><h3><span lang="en">Asynchrony is not a boolean</span><span lang="zh-CN">异步不是一个布尔开关</span></h3></div>
+    <div class="sub-h rv"><span class="k">4.2</span><h3><span lang="en">Which responses survive admission?</span><span lang="zh-CN">准入规则留下了哪些回答？</span></h3></div>
     <div class="grid g2 rv" style="margin-bottom:20px">
       <div class="formula"><span class="tex" data-tex="\Delta v=v_{\text{learner}}-v_{\text{behavior}}(\text{token span}),\quad\text{consume iff }\Delta v\le k"></span></div>
       <div class="formula"><span class="tex" data-tex="w_t=\min\Big(\frac{\pi_\theta(a_t\mid h_t)}{\mu_t(a_t\mid h_t)},\,C\Big)"></span></div>
     </div>
     <div class="tbl-wrap rv" id="tbl-async"></div>
-    <p class="fine rv" style="margin-top:14px"><span lang="en">⚠ The same “staleness = 2” is not the same age across frameworks, and dropping slow trajectories quietly removes the hard problems. Version belongs to token spans: a mid-flight update produces one trajectory from two policies.</span><span lang="zh-CN">⚠ 不同框架里同样的 “staleness = 2” 并不代表同样的版本年龄；丢弃慢轨迹会悄悄移除难题。版本应绑定到 token 片段：生成中途更新权重，会让一条轨迹来自两个策略。</span></p>
+    <p class="fine rv" style="margin-top:14px"><span lang="en">Define age using the version actually loaded at generation and the learner version at admission. If a worker can switch mid-answer, log versions by token span. <a href='#rollout'>Run the six-response queue test</a> to see how a tighter filter can change the length distribution.</span><span lang="zh-CN">用生成时实际加载的版本与学习器准入时的版本计算年龄。若生成中途可以换权重，就按 token 区间记录版本。<a href='#rollout'>回放六条回答的队列</a>，检查收紧门限会怎样影响长度分布。</span></p>
 
     <div class="sub-h rv"><span class="k">4.3</span><h3><span lang="en">Train–inference consistency: five error sources</span><span lang="zh-CN">训练—推理一致性：五个误差来源</span></h3></div>
     <div class="tbl-wrap rv" id="tbl-cons"></div>
@@ -322,7 +645,7 @@
       <span class="tex" data-display="1" data-tex="S_p=\text{smallest set with }\textstyle\sum_{a\in S_p}\pi(a)\ge p,\quad \mu(a)=\frac{\pi(a)}{Z_S}\,\mathbf{1}[a\in S_p],\quad Z_S=\textstyle\sum_{b\in S_p}\pi(b)\le 1"></span>
       <div class="spacer" style="height:10px"></div>
       <span class="tex" data-display="1" data-tex="\log\mu(a)={\color{#ffb547}\log\pi(a)-\log Z_S}"></span>
-      <p class="muted" style="margin:14px auto 0; max-width:62ch; font-size:15px"><span lang="en">A full-softmax recompute is off by the factor Z(S), differently for every token. Fix: normalize on the same candidate set during training (sampler-support replay).</span><span lang="zh-CN">用完整 softmax 重算，会差一个 Z(S) 因子，而且每个 token 都不同。解决：训练时在同一候选集上归一化（采样支持集重放）。</span></p>
+      <p class="muted" style="margin:14px auto 0; max-width:62ch; font-size:15px"><span lang="en">Example · Full probabilities [0.5, 0.3, 0.2] and top-p = 0.75 keep the first two tokens. The first token has sampling probability 0.5 / 0.8 = 0.625. Comparing 0.5 against 0.625 yields a ratio of 0.8 with identical weights. Reapply the same support to recover 1 when auditing the sampler. A full-policy training objective must still define its own target distribution.</span><span lang="zh-CN">例如完整概率为 [0.5, 0.3, 0.2]，top-p = 0.75 只保留前两个词。首词采样概率为 0.5 / 0.8 = 0.625。直接用 0.5 除以 0.625，权重完全相同也只能得到 0.8。核对采样器时重放同一候选集，比值才回到 1。若训练目标使用完整分布，应另行定义目标概率。</span></p>
     </div>
 
     <div class="sub-h rv"><span class="k">4.4</span><h3><span lang="en">What “customize every detail” really means</span><span lang="zh-CN">“定制每个算法细节”到底意味着什么</span></h3></div>
@@ -331,12 +654,12 @@
       <div class="card" style="--c: var(--coral)">
         <span class="tag"><span lang="en">Example · the entropy bonus trap</span><span lang="zh-CN">例子 · 熵奖励的陷阱</span></span>
         <div class="formula"><span class="tex" data-tex="\mathbb{E}_{a\sim\pi_\theta}\big[\nabla_\theta\log\pi_\theta(a)\big]=0"></span></div>
-        <p><span lang="en">So the naive sampled-token bonus −log π<sub>θ</sub>(a<sub>t</sub>) has zero expected gradient on-policy.</span><span lang="zh-CN">因此，朴素的采样 token 奖励 −log π<sub>θ</sub>(a<sub>t</sub>) 在 on-policy 下期望梯度为零。</span></p>
+        <p><span lang="en">For a fixed sampled token, differentiating −log π directly misses how the draw depends on the policy. Averaged over on-policy draws, that direct gradient vanishes.</span><span lang="zh-CN">固定已采出的 token，直接对 −log π 求导，会漏掉采样分布本身对参数的依赖。按当前策略对这个直接梯度取期望，结果为零。</span></p>
       </div>
       <div class="card" style="--c: var(--teal)">
         <span class="tag"><span lang="en">What you actually need</span><span lang="zh-CN">真正需要的</span></span>
         <div class="formula"><span class="tex" data-tex="\nabla_\theta H=-\,\mathbb{E}_{a\sim\pi_\theta}\big[\log\pi_\theta(a)\,\nabla_\theta\log\pi_\theta(a)\big]"></span></div>
-        <p><span lang="en">Exact entropy needs <b class="acc">full logits</b>, vocab-sharded under TP. A framework's custom-loss hook usually covers only part of row 1.</span><span lang="zh-CN">精确熵需要<b class="acc">完整 logits</b>，在 TP 下按词表分片。框架的自定义 loss 接口通常只覆盖第 1 行的一部分。</span></p>
+        <p><span lang="en">Exact entropy needs contributions from the whole vocabulary. With tensor parallelism, compare a sharded reduction with a small full-vocabulary reference before measuring the memory cost.</span><span lang="zh-CN">精确熵要计入整个词表的贡献。若词表按张量并行切分，先用小词表的完整计算验证分片归约与梯度，再量额外显存开销。</span></p>
       </div>
     </div>
 
@@ -349,8 +672,9 @@
 <!-- ============================================================ LANDSCAPE -->
 <section id="landscape">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">07</span><span lang="en">Part 4 · The landscape</span><span lang="zh-CN">第四部分 · 框架版图</span></p>
-    <h2 class="rv"><span lang="en">Same equation, <em>different trade-offs.</em></span><span lang="zh-CN">同一个公式，<em>不同的取舍</em></span></h2>
+    <p class="eyebrow rv"><span class="num">06</span><span lang="en">Part 4 · The landscape</span><span lang="zh-CN">第四部分 · 框架版图</span></p>
+    <h2 class="rv"><span lang="en">Which framework can <em>run the control?</em></span><span lang="zh-CN">这组对照，<em>哪个框架能直接跑？</em></span></h2>
+    <p class="lead rv"><span lang="en">For the async test, shortlist runtimes that can preserve prompt IDs, per-token log probabilities and loaded policy versions. Run one fixed group synchronously and asynchronously. A name on this list is a starting point for a version-specific check.</span><span lang="zh-CN">做异步对照，先筛选能保留提示 ID、逐 token 对数概率和实际加载版本的运行时。同一组回答分别跑同步、异步两条路径。下方是调研快照，最终要在选定的版本组合上验证。</span></p>
     <div class="filters rv" id="filters" role="group" aria-label="Filter"></div>
     <div class="grid g3 rv" id="frameworks"></div>
     <div class="grid g4 rv" style="margin-top:20px" id="landscape-extra"></div>
@@ -360,9 +684,9 @@
 <!-- ============================================================ ANATOMY -->
 <section id="anatomy">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">08</span><span lang="en">Part 5 · Anatomy</span><span lang="zh-CN">第五部分 · 拆解与组合</span></p>
-    <h2 class="rv"><span lang="en">Same atoms, different recipes. <em>Every term has an address.</em></span><span lang="zh-CN">同一批原子，不同的配方；<em>公式里每一项都有地址</em></span></h2>
-    <p class="lead rv"><span lang="en">The frameworks are permutations of a few shared atoms: one training backbone, one generation engine, one orchestrator, plus a connective layer of their own. What separates them is where each term of the objective lives in their code, and how deep you must dig to change it.</span><span lang="zh-CN">各个框架其实是少数几种共享“原子”的排列组合：一个训练底座、一个推理引擎、一个编排层，再加上它们自己的连接层。真正区分它们的，是目标函数里的每一项落在代码的哪个位置，以及想改它需要挖多深。</span></p>
+    <p class="eyebrow rv"><span class="num">07</span><span lang="en">Part 5 · Anatomy</span><span lang="zh-CN">第五部分 · 拆解与组合</span></p>
+    <h2 class="rv"><span lang="en">Change a weight. <em>Which code moves?</em></span><span lang="zh-CN">改一个权重，<em>要动几层源码？</em></span></h2>
+    <p class="lead rv"><span lang="en">Changing from a sequence mean to a token mean needs a global token count. Where is it computed, and can a loss hook see it before gradients are reduced? Compare that change with rejecting incomplete groups, which requires access to the queue before the loss runs.</span><span lang="zh-CN">如果从按回答平均改成按 token 平均，全局有效 token 数在哪里算？损失接口能否在梯度归约前拿到它？再对比「丢弃不完整组」这一改动，后者要在计算损失前就访问队列。</span></p>
 
     <div class="sub-h rv"><span class="k">5.1</span><h3><span lang="en">Atoms → recipes</span><span lang="zh-CN">原子 → 配方</span></h3></div>
     <p class="rv muted" style="max-width:72ch"><span lang="en">Click an atom to see who uses it; click a row for its data plane, weight path and composition limits. Underneath every row: PyTorch, <code>torch.distributed</code> / NCCL for tensors, and CUDA kernels.</span><span lang="zh-CN">点击一个原子，看哪些框架用了它；点击一行，查看它的数据面、权重路径与组合边界。每一行的底下都是同一层：PyTorch、负责张量通信的 <code>torch.distributed</code> / NCCL，以及 CUDA kernel。</span></p>
@@ -400,8 +724,9 @@
 <!-- ============================================================ COMPOSE -->
 <section id="compose">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">09</span><span lang="en">Part 6 · Choose &amp; compose</span><span lang="zh-CN">第六部分 · 选型与组合</span></p>
-    <h2 class="rv"><span lang="en">Own the trajectory contract. <em>Reuse the runtime.</em></span><span lang="zh-CN">自己掌握轨迹契约，<em>复用运行时</em></span></h2>
+    <p class="eyebrow rv"><span class="num">08</span><span lang="en">Part 6 · Choose &amp; compose</span><span lang="zh-CN">第六部分 · 选型与组合</span></p>
+    <h2 class="rv"><span lang="en">Which change <em>earns a rollout?</em></span><span lang="zh-CN">改完之后，<em>怎么判断值得上线？</em></span></h2>
+    <p class="lead rv"><span lang="en">Try the GRPO case with an existing loss hook. If it cannot see group membership before filtering, the buffer needs a change too. Decide how much runtime to reuse, then require both a fixed-batch comparison and an end-to-end rerun.</span><span lang="zh-CN">以长题退步为例，先试已有损失接口。若它看到样本时已经丢失组成员信息，过滤逻辑就要前移到缓冲区。先定复用范围，再用固定批次和完整闭环做两轮验证。</span></p>
 
     <div class="sub-h rv"><span class="k">6.1</span><h3><span lang="en">A decision procedure</span><span lang="zh-CN">选型决策流程</span></h3></div>
     <div class="decide rv">
@@ -454,7 +779,7 @@
     <div class="card rv">
       <span class="tag" style="--c: var(--coral)"><span lang="en">Code checklist · read the source for these</span><span lang="zh-CN">源码检查清单 · 逐项读源码确认</span></span>
       <ul class="check" id="codecheck"></ul>
-      <p class="fine" style="margin-top:14px"><span lang="en"><b>Anchor:</b> a tiny pure-PyTorch reference. <b>Order:</b> rollout batching → ref/critic forward → train memory/attention → weight transfer → async overlap → low precision &amp; MoE.</span><span lang="zh-CN"><b>锚点：</b>一个极小的纯 PyTorch 参考实现。<b>优化顺序：</b>rollout 批处理 → ref/critic 前向 → 训练显存/attention → 权重传输 → 异步重叠 → 低精度与 MoE。</span></p>
+      <p class="fine" style="margin-top:14px"><span lang="en">For the long-problem test, restore one change at a time from the synchronous baseline. Log complete groups, supervised tokens and score by length. Keep overlap only if held-out long problems meet the predeclared quality threshold and total GPU-hours to target fall. Count runs that never reach the target.</span><span lang="zh-CN">回到长题实验，从同步基线逐项恢复改动，按长度记录完整组数、有效 token 数和得分。留出长题通过预先设定的质量门槛，且达标总 GPU 小时下降，才保留异步重叠。未达标的运行也要计数。</span></p>
     </div>
   </div>
 </section>
@@ -462,17 +787,94 @@
 <!-- ============================================================ TAKEAWAYS -->
 <section id="takeaways">
   <div class="wrap">
-    <p class="eyebrow rv"><span class="num">10</span><span lang="en">Summary</span><span lang="zh-CN">总结</span></p>
-    <h2 class="rv"><span lang="en">Five <em>takeaways.</em></span><span lang="zh-CN">五条<em>结论</em></span></h2>
+    <p class="eyebrow rv"><span class="num">09</span><span lang="en">Summary</span><span lang="zh-CN">总结</span></p>
+    <h2 class="rv"><span lang="en">Five checks <em>before release.</em></span><span lang="zh-CN">上线前，<em>保留哪五项证据？</em></span></h2>
     <div class="takeaways rv" id="takeaways-list"></div>
   </div>
 </section>
+
+<!-- ============================================================ TRAILER -->
+<section id="trailer">
+  <div class="wrap">
+    <p class="eyebrow rv"><span class="num">06</span><span lang="en">Trailer</span><span lang="zh-CN">预告片</span></p>
+    <div class="split trailer-split">
+      <div class="rv">
+        <h2><span lang="en">The whole system in <em>under two minutes.</em></span><span lang="zh-CN">两分钟，<em>看懂整套体系</em></span></h2>
+        <p class="muted">
+          <span lang="en">One gradient, two regimes, six layers, the arithmetic, the loop, the anatomy of the frameworks, and the rule that ties it together: own the math, reuse the runtime.</span>
+          <span lang="zh-CN">一个梯度、两种形态、六层工具栈、每层的算术、在线闭环、框架的拆解，以及把它们串起来的原则：掌握数学，复用运行时。</span>
+        </p>
+      </div>
+      <div class="rv">
+        <div class="frame-bar">
+          <span class="label"><span lang="en">Trailer · 1:56</span><span lang="zh-CN">预告片 · 1:56</span></span>
+          <div class="seg" role="group" aria-label="Trailer language">
+            <button data-trailer="en" aria-pressed="true">English</button>
+            <button data-trailer="zh" aria-pressed="false">中文</button>
+          </div>
+        </div>
+        <div class="frame">
+          <video id="trailer-video" controls playsinline preload="metadata" poster="media/promo_poster.jpg">
+            <source src="media/promo_en.mp4" type="video/mp4">
+          </video>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ FILMS -->
+<section id="films">
+  <div class="wrap">
+    <p class="eyebrow rv"><span class="num">06</span><span lang="en">The films</span><span lang="zh-CN">完整影片</span></p>
+    <h2 class="rv"><span lang="en">Two films, <em>one map.</em></span><span lang="zh-CN">两部影片，<em>一张地图</em></span></h2>
+    <p class="lead rv">
+      <span lang="en">Twenty-four chapters in six parts, with the equations on screen and the reasoning in the narration. The Chinese cut has no voice-over; its Chinese captions are on by default. Switch subtitles between English and Chinese at any time.</span>
+      <span lang="zh-CN">六个部分、二十四个章节：屏幕上是公式，字幕里是推理。中文版不配音，默认显示中文字幕；字幕可随时在中英文之间切换。</span>
+    </p>
+    <div class="frame-bar rv">
+      <span class="label" id="film-label">Deep dive</span>
+      <div class="seg" role="group" aria-label="Film language">
+        <button data-film="en" aria-pressed="true">English</button>
+        <button data-film="zh" aria-pressed="false">中文</button>
+      </div>
+    </div>
+    <div class="theater rv">
+      <div class="frame">
+        <video id="film-video" controls playsinline preload="metadata" poster="media/full_poster_en.jpg" crossorigin="anonymous"></video>
+      </div>
+      <div class="chapters" id="chapters">
+        <div class="head"><span lang="en">Chapters</span><span lang="zh-CN">章节</span></div>
+      </div>
+    </div>
+    <div class="downloads rv">
+      <a class="btn" id="dl-film" href="media/full_en.mp4" download><span lang="en">Download MP4</span><span lang="zh-CN">下载 MP4</span></a>
+      <a class="btn" id="dl-srt-en" href="media/full_en.en.srt" download><span lang="en">Subtitles · EN</span><span lang="zh-CN">字幕 · 英文</span></a>
+      <a class="btn" id="dl-srt-zh" href="media/full_en.zh.srt" download><span lang="en">Subtitles · 中文</span><span lang="zh-CN">字幕 · 中文</span></a>
+      <a class="btn" href="media/script_bilingual.md"><span lang="en">Bilingual script</span><span lang="zh-CN">中英对照解说稿</span></a>
+    </div>
+
+    <div class="transcript rv">
+      <div class="frame-bar">
+        <span class="label"><span lang="en">Read along · full narration</span><span lang="zh-CN">逐章阅读 · 完整解说词</span></span>
+        <div class="seg" role="group" aria-label="Transcript mode">
+          <button data-tmode="one" aria-pressed="true"><span lang="en">Current language</span><span lang="zh-CN">当前语言</span></button>
+          <button data-tmode="both" aria-pressed="false"><span lang="en">Side by side</span><span lang="zh-CN">中英对照</span></button>
+        </div>
+      </div>
+      <div id="transcript"></div>
+    </div>
+  </div>
+</section>
+
+</main>
 
 <footer>
   <div class="wrap cols">
     <div>
       <div class="sig"><span lang="en">Own the math. Reuse the runtime.</span><span lang="zh-CN">掌握数学，复用运行时。</span></div>
-      <p><span lang="en">Synthesized from a framework survey and a source-code engineering review of post-training tools, checked against source and official documentation as of 2026-10-10. No unified GPU benchmark was run: recommendations are engineering judgments, not a cross-framework speed ranking.</span><span lang="zh-CN">综合自一份后训练框架调研与一份源码级工程评审，按 2026-10-10 的源码与官方资料核查。未在统一条件下运行 GPU 基准测试：建议属于工程选型判断，不是跨框架速度排名。</span></p>
+      <p><span lang="en">Post-Training 101 draws on a framework survey and code review as of 10 October 2026. Recommendations reflect engineering judgment. The robot simulation compares actor counts and cannot rank training frameworks.</span><span lang="zh-CN">后训练 101 手册基于 2026 年 10 月 10 日的框架调研和源码评审。选型建议来自工程判断。机器人仿真实验比较并行规模，不能用于框架速度排名。</span></p>
+      <p><a href="#top"><span lang="en">Back to top</span><span lang="zh-CN">返回页首</span> ↑</a> · <a href="https://yunhe12x.github.io/haokun12x.github.io/#post-training"><span lang="en">Hantao Zhou’s portfolio</span><span lang="zh-CN">周涵韬的个人主页</span> ↗</a></p>
     </div>
     <div>
       <h4><span lang="en">Media</span><span lang="zh-CN">媒体</span></h4>
@@ -487,8 +889,8 @@
     <div>
       <h4><span lang="en">Source</span><span lang="zh-CN">源码与资料</span></h4>
       <ul>
-        <li><a href="https://github.com/haokun12x/post-training-101">github.com/haokun12x/post-training-101</a></li>
-        <li><a href="https://github.com/haokun12x/post-training-101/tree/main/reports"><span lang="en">Research reports</span><span lang="zh-CN">调研报告</span></a></li>
+        <li><a href="https://github.com/yunhe12x/post-training-101">github.com/yunhe12x/post-training-101</a></li>
+        <li><a href="https://github.com/yunhe12x/post-training-101/tree/main/reports"><span lang="en">Research reports</span><span lang="zh-CN">调研报告</span></a></li>
         <li><span class="muted"><span lang="en">English narration: Kokoro-82M (offline TTS); the Chinese cuts are captioned, without voice-over. Visuals: Python, PIL, LaTeX, PyTorch.</span><span lang="zh-CN">英文版配音：Kokoro-82M（离线 TTS）；中文版为无配音字幕版。画面：Python、PIL、LaTeX、PyTorch。</span></span></li>
       </ul>
     </div>
@@ -498,6 +900,7 @@
 <script defer src="assets/katex/katex.min.js"></script>
 <script defer src="assets/chapters.js"></script>
 <script defer src="assets/anatomy.js"></script>
+<script defer src="assets/systems.js"></script>
 <script defer src="assets/app.js"></script>
 </body>
 </html>
