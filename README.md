@@ -1,6 +1,6 @@
 # Post-Training Systems · 后训练基础设施
 
-[中文主页](https://yunhe12x.github.io/post-training-101/?lang=zh) · [English](https://yunhe12x.github.io/post-training-101/?lang=en) · [预训练与中训练](https://yunhe12x.github.io/training-systems-fieldnotes/) · [个人主页](https://yunhe12x.github.io/haokun12x.github.io/#post-training)
+[中文主页](https://yunhe12x.github.io/post-training-101/?lang=zh) · [English](https://yunhe12x.github.io/post-training-101/?lang=en) · [预训练与中训练](https://yunhe12x.github.io/training-systems-fieldnotes/) · [个人主页](https://yunhe12x.github.io/#post-training)
 
 How do rollouts and environment feedback become reliable policy updates? Start with an engineering case, then follow an update into the Post-Training 101 guide.
 
@@ -12,7 +12,7 @@ How do rollouts and environment feedback become reliable policy updates? Start w
 | [RoboGolf · Multimodal post-training](https://yunhe12x.github.io/post-training-101/#multimodal) | 如果图片改变，训练标签和偏好顺序如何随之变化？ | Switch obstacle positions and inspect masked SFT, DPO pairs and a geometry verifier |
 | [Real Robotics · Embodied post-training](https://yunhe12x.github.io/post-training-101/#robotics) | 卡滞与人工纠正如何进入训练？ | Demonstrations, residual learning, human intervention and on-policy distillation |
 | [Episode boundaries](https://yunhe12x.github.io/post-training-101/#episode) | 回合中途发布新权重，如何保证动作归属？ | Reconstructed policy-pinning test and illustrative execution intervals |
-| [VLA inference](https://yunhe12x.github.io/post-training-101/#vla) | 版本没变，怎样区分动作数值漂移与执行时序变化？ | [Midea case](https://yunhe12x.github.io/haokun12x.github.io/systems/inference/vla.html) · 3× over native inference with torch.compile disabled |
+| [VLA inference](https://yunhe12x.github.io/post-training-101/#vla) | 版本没变，怎样区分动作数值漂移与执行时序变化？ | [Midea case](https://yunhe12x.github.io/systems/inference/vla.html) · 3× over native inference with torch.compile disabled |
 | [Fleet scaling](https://yunhe12x.github.io/post-training-101/#fleet) | 更快采完固定预算，是否意味着更早达标？ | Three-seed USB simulation, CSV and a separate two-seed warm-up study |
 | [π0.5 反转复盘](https://yunhe12x.github.io/post-training-101/?lang=zh#pi05) | 16 对先采满 64 条，为什么 4 对可能先过线？ | Measured timings, worker batches and an interactive threshold sensitivity example |
 | [Post-Training 101](https://yunhe12x.github.io/post-training-101/#guide) | 异步 GRPO 让单步变快，长题得分为何下降？ | A design exercise spanning sample admission, token weighting, source inspection and cost to target |

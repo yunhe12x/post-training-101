@@ -47,7 +47,7 @@ async function test() {
       assert.deepEqual(state.duplicateIDs, []);
       assert.equal(state.chapters, 24);
       assert.ok(state.math > 5);
-      assert.equal(await page.locator("#vla a").getAttribute("href"), "https://yunhe12x.github.io/haokun12x.github.io/systems/inference/vla.html");
+      assert.equal(await page.locator("#vla a").getAttribute("href"), "https://yunhe12x.github.io/systems/inference/vla.html");
       assert.match(await page.locator("#vla").innerText(), /3×.*native.*torch\.compile|未开启.*torch\.compile.*原生推理.*3×/);
       if (initial === "sft-loss" || initial === "rollout" || initial === "vla") {
         await page.locator('[data-setlang="' + (lang === "en" ? "zh" : "en") + '"]').click();

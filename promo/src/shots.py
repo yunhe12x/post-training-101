@@ -863,7 +863,7 @@ def shot_outro(f, t, cx):
            W / 2, 720, 20 if lang == "en" else 24, "mono" if lang == "en" else "reg", DIM, p3, "ct",
            tracking=0.25 if lang == "en" else 0.12, lang=lang)
     p4 = smooth(ramp(t, cx.c(1) + 0.9, 0.6)) * a_end
-    f.text("haokun12x.github.io/post-training-101", W / 2, 790, 26, "mono", AMBER, p4, "ct", tracking=0.08, glow=0.3)
+    f.text("yunhe12x.github.io/post-training-101", W / 2, 790, 26, "mono", AMBER, p4, "ct", tracking=0.08, glow=0.3)
 
 
 SHOT_FN = dict(open=shot_open, chaos=shot_chaos, equation=shot_equation, fork=shot_fork, stack=shot_stack,
