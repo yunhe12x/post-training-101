@@ -20,7 +20,7 @@
   document.querySelectorAll("[data-setlang]").forEach(function (b) {
     b.addEventListener("click", function () {
       if (lang === b.dataset.setlang) return;
-      var note = $(".training-note:target, #episode:target, #vla:target, #pi05:target");
+      var note = $(".training-note:target, #episode:target, #rlpd:target, #vla:target, #pi05:target");
       var rect = note && note.getBoundingClientRect();
       var view = rect && rect.top < nav.offsetHeight + 48 && rect.bottom > nav.offsetHeight
         ? note : sections.find(function (s) { return s.getBoundingClientRect().bottom > nav.offsetHeight; });
@@ -883,6 +883,7 @@
     renderMath(document);
   }
   onLang(window.setupPostTraining());
+  if (window.setupRLPD && window.rlpdLabData) onLang(window.setupRLPD(window.rlpdLabData));
   onLang(function () { renderAll(); });
   setLang(lang);
   onScroll();

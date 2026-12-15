@@ -11,6 +11,7 @@ How do rollouts and environment feedback become reliable policy updates? Start w
 | [Rollout lag](https://yunhe12x.github.io/post-training-101/#rollout) | 收紧版本差，为什么一整组回答的奖励信号都可能消失？ | Filter two constructed groups and inspect the surviving rewards and lengths |
 | [RoboGolf · Multimodal post-training](https://yunhe12x.github.io/post-training-101/#multimodal) | 如果图片改变，训练标签和偏好顺序如何随之变化？ | Switch obstacle positions and inspect masked SFT, DPO pairs and a geometry verifier |
 | [Real Robotics · Embodied post-training](https://yunhe12x.github.io/post-training-101/#robotics) | 卡滞与人工纠正如何进入训练？ | Demonstrations, residual learning, human intervention and on-policy distillation |
+| [RLPD · PyTorch 源码](https://yunhe12x.github.io/post-training-101/?lang=zh#rlpd) | 人工接管之后，如何给实际命令计算 TD 目标？ | [Runnable CPU lab](labs/rlpd/README.md), recorded transitions and paired synthetic evaluations |
 | [Episode boundaries](https://yunhe12x.github.io/post-training-101/#episode) | 回合中途发布新权重，如何保证动作归属？ | Reconstructed policy-pinning test and illustrative execution intervals |
 | [VLA inference](https://yunhe12x.github.io/post-training-101/#vla) | 版本没变，怎样区分动作数值漂移与执行时序变化？ | [Midea case](https://yunhe12x.github.io/systems/inference/vla.html) · 3× over native inference with torch.compile disabled |
 | [Fleet scaling](https://yunhe12x.github.io/post-training-101/#fleet) | 更快采完固定预算，是否意味着更早达标？ | Three-seed USB simulation, CSV and a separate two-seed warm-up study |
@@ -23,6 +24,27 @@ How do rollouts and environment feedback become reliable policy updates? Start w
 回合版本来自行为测试，逐请求重载作为对照示意。回放图仅表示时序关系。机队实验在一张 RTX 5090 上使用 Isaac Lab 仿真，冻结基础策略并使用标定控制器，训练共享视觉残差头。CSV 的结果含首轮惰性初始化，离线评测另计。预热复验更换了随机种子，在实验说明中单列。以上数据不能解读为真机任务成功率。
 
 直接打开 `docs/index.html?lang=zh#pi05` 可展开 π0.5 复盘。图中的三种子汇总与两种子预热复验分别展示。交互表中的成功数与首轮时差为构造示例，不进入 CSV。在同一张表上调整 23、24、25 例门槛，可以分辨同条数用时差和额外轮次的影响。
+
+## RLPD · 单步残差与人工接管
+
+从[代码入口](labs/rlpd/rlpd/__main__.py)跟踪一次合成插孔回合，逐步核对[下发命令](labs/rlpd/rlpd/control.py)、[双池回放](labs/rlpd/rlpd/replay.py)和[价值与策略更新](labs/rlpd/rlpd/learner.py)。[手算示例](labs/rlpd/IMPLEMENTATION.md)与网站用同一条接管轨迹。四份运行记录来自单机 CPU 教学环境，和真机经历、Isaac Lab 机队实验分开。
+
+The [RLPD walkthrough](https://yunhe12x.github.io/post-training-101/?lang=en#rlpd) shows twelve source excerpts and a matched evaluation. Run the [standalone lab](labs/rlpd/) with Python 3.12 and CPU PyTorch. The website reads generated static files and never trains a model in the browser.
+
+```sh
+cd labs/rlpd
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python -m rlpd --mode hil --trace --report examples/hil.json
+python -m rlpd --mode hil --episodes 64 --report examples/hil64.json
+python -m rlpd --mode rlpd --report examples/rlpd.json
+python -m rlpd --mode rlpd --utd 20 --episodes 2 --report examples/utd20.json
+cd ../..
+python site_tools/export_rlpd.py
+python site_tools/export_rlpd.py --check
+```
+
+The exporter extracts complete functions by name, validates TD targets and paired resets, then generates `docs/assets/rlpd-data.js` and [the standalone archive](docs/assets/rlpd-lab.zip). Regenerate both after changing the lab. The browser test compares every displayed line with its Python source.
 
 ## Post-Training 101
 

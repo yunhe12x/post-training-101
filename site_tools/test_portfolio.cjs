@@ -7,6 +7,76 @@ const fs = require("node:fs/promises");
 const root = path.resolve(__dirname, "../docs");
 const origin = "https://yunhe12x.github.io/post-training-101/";
 
+async function testRLPD(page) {
+  const lab = path.resolve(root, "../labs/rlpd");
+  const parts = page.locator("#rlpd [data-part]");
+  const symbols = page.locator("#rl-symbols button");
+  const lines = page.locator("#rl-code .rl-line");
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {value:{writeText:async value => { window.copied = value; }}});
+  });
+  for (const [width,lang] of [[1366,"zh"], [820,"en"], [390,"zh"], [320,"en"]]) {
+    await page.setViewportSize({width, height:900});
+    await page.goto(origin + "?lang=" + lang + "#rlpd");
+    await page.evaluate(() => document.fonts.ready);
+    const nearNav = () => page.evaluate(() => {
+      const top = document.querySelector("#rlpd").getBoundingClientRect().top;
+      return Math.abs(top - document.querySelector("#nav").getBoundingClientRect().bottom) < 18;
+    });
+    assert.ok(await nearNav(), "RLPD deep link must clear the navigation");
+    assert.equal(await page.locator("#rl-reading").textContent(), "y = 0.6294");
+    await page.locator('[data-setlang="' + (lang === "zh" ? "en" : "zh") + '"]').click();
+    assert.ok(await nearNav(), "Language change must preserve RLPD position");
+    await page.locator('[data-setlang="' + lang + '"]').click();
+    assert.equal(await parts.count(), 6);
+    const shown = new Set();
+    for (const part of await parts.all()) {
+      await part.click();
+      for (const button of await symbols.all()) {
+        await button.click();
+        const href = await page.locator("#rl-file").getAttribute("href");
+        const [, file, from, to] = href.match(/labs\/rlpd\/(rlpd\/\w+\.py)#L(\d+)-L(\d+)$/);
+        const original = (await fs.readFile(path.join(lab, file), "utf8")).split(/\r?\n/).slice(+from - 1, +to);
+        assert.deepEqual(await lines.allTextContents(), original);
+        assert.ok(await page.locator("#rl-code .marked").count() > 0);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        shown.add(href);
+        if (width === 1366) {
+          await page.locator("#rl-copy").click();
+          assert.equal(await page.evaluate(() => window.copied), original.join("\n"));
+        }
+      }
+    }
+    assert.equal(shown.size, 12);
+    await page.locator("#rl-expand").click();
+    assert.equal(await page.locator("#rl-expand").getAttribute("aria-expanded"), "true");
+    assert.ok(await page.locator("#rlpd pre").evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+    await page.locator("#rl-expand").click();
+    await page.locator('[data-part="target"]').click();
+    const trace = JSON.parse(await fs.readFile(path.join(lab, "examples/hil.json"), "utf8")).trace;
+    for (const [i, step] of trace.steps.slice(-3).entries()) {
+      await page.locator("#rl-steps button").nth(i).click();
+      assert.equal(await page.locator("#rl-reading").textContent(), "y = " + step.target.toFixed(4));
+    }
+    for (const button of await page.locator("[data-run]").all()) {
+      await button.click();
+      const name = await button.getAttribute("data-run");
+      const data = JSON.parse(await fs.readFile(path.join(lab, "examples", name + ".json"), "utf8"));
+      assert.ok((await page.locator("#rl-report").getAttribute("href")).endsWith("/examples/" + name + ".json"));
+      for (const key of ["frozen", "fixed", "actor"]) {
+        for (const [i, side] of ["left", "right"].entries()) {
+          const strip = page.locator(".rl-cases." + key).nth(i);
+          assert.equal(await strip.locator("i").count(), 16);
+          assert.equal(await strip.locator(".hit").count(), data.evaluation.by_side[side].successes[key]);
+        }
+      }
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await page.locator(".rl-download").getAttribute("href"), "assets/rlpd-lab.zip");
+    console.log("OK",width,lang,"rlpd");
+  }
+}
+
 async function test() {
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "msedge" });
   try {
@@ -186,6 +256,7 @@ async function test() {
     await page.locator("#pass-choices button").first().click();
     await page.locator('[data-setlang="en"]').click();
     assert.match(await page.locator("#pass-gap").innerText(), /1\.50 s earlier/);
+    await testRLPD(page);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
